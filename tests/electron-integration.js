@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { _electron } from "playwright-core";
+import electron from "electron";
+
+const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-test-"));
+const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+  "--port", "5173", "--strictPort", ...(process.env.VITE_FORCE ? ["--force"] : [])],
+  { stdio: ["ignore", "pipe", "pipe"] });
+if (process.env.VITE_FORCE) {
+  vite.stdout.on("data", chunk => process.stdout.write(chunk));
+  vite.stderr.on("data", chunk => process.stderr.write(chunk));
+}
+let app;
+try {
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Vite se nije pokrenuo.")), 30000);
+    const output = chunk => {
+      const text = chunk.toString();
+      if (text.includes("Local:")) { clearTimeout(timer); resolve(); }
+      if (text.includes("Error:")) { clearTimeout(timer); reject(new Error(text)); }
+    };
+    vite.stdout.on("data", output);
+    vite.stderr.on("data", output);
+    vite.on("exit", code => { clearTimeout(timer); reject(new Error(`Vite je završio: ${code}`)); });
+  });
+  app = await _electron.launch({
+    executablePath: electron,
+    args: [".", `--user-data-dir=${temporary}`],
+    env: { ...process.env, NODE_ENV: "development" },
+    timeout: 60000,
+  });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
+  await page.getByRole("button", { name: /Biblioteka/ }).click();
+  await page.getByLabel("Pretraži spektre").fill("aceton");
+  await page.getByRole("button", { name: /Aceton.*C3H6O/i }).click();
+  const graph = page.getByRole("img", { name: "IR spektar Aceton" });
+  await graph.waitFor();
+  assert.ok(await graph.locator(".spectrum-line").getAttribute("d"));
+  assert.ok(await graph.locator(".peak-marker").count() > 0);
+  await page.getByRole("button", { name: "Povećaj graf" }).click();
+  await page.getByRole("button", { name: /Studio/ }).first().click();
+  await page.getByRole("button", { name: /Play/ }).click();
+  await page.getByText("SVIRA", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.getByText("SPREMNO", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Acid preset" }).click();
+  await page.getByRole("button", { name: /Play/ }).click();
+  await page.getByText(/Svira IR vrh .* cm⁻¹/).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.getByRole("button", { name: "Novi", exact: true }).click();
+  await page.getByRole("button", { name: "Acid preset" }).click();
+  await page.getByRole("button", { name: /Play/ }).click();
+  await page.getByText(/Svira [HO] ·/).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Periodni sustav/ }).click();
+  await page.locator(".element.sounding").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Stop/ }).click();
+  assert.equal(await page.locator(".element.sounding").count(), 0);
+  await page.getByRole("button", { name: /Biblioteka/ }).click();
+  await page.getByLabel("Pretraži spektre").fill("aceton");
+  await page.getByRole("button", { name: /Aceton.*C3H6O/i }).click();
+  await page.getByRole("img", { name: "IR spektar Aceton" }).waitFor();
+  await page.getByRole("button", { name: /Studio/ }).first().click();
+  const results = await page.evaluate(async () => {
+    const { AudioEngine, initialAudioSettings } = await import("/src/audio/audioEngine.js");
+    const spectrum = await window.kemijski.analyzeSpectrum("nist:aceton.jdx");
+    const engine = new AudioEngine();
+    const results = {};
+    for (const layer of ["atoms", "peaks", "background"]) {
+      const settings = structuredClone(initialAudioSettings);
+      settings.duration = 1;
+      for (const name of Object.keys(settings.layers)) settings.layers[name].enabled = name === layer;
+      settings.fx.distortion.enabled = true;
+      let wav;
+      try {
+        wav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, settings);
+      } catch (error) {
+        throw new Error(`${layer}: ${error.name}: ${error.message}\n${error.stack}`);
+      }
+      const samples = new DataView(wav.buffer);
+      let nonzero = false;
+      for (let offset = 44; offset < wav.length; offset += 2) {
+        if (samples.getInt16(offset, true) !== 0) { nonzero = true; break; }
+      }
+      results[layer] = { header: String.fromCharCode(...wav.slice(0, 4)), length: wav.length, nonzero };
+    }
+    const promise = engine.preview({ symbol: "H", frequency: 261.625565 }, initialAudioSettings);
+    engine.stop();
+    await promise;
+    results.stopCancelsPreview = engine.previewGraph === null;
+    const melody = structuredClone(initialAudioSettings);
+    melody.mode = "melody";
+    melody.bpm = 300;
+    melody.layers.atoms.enabled = false;
+    melody.layers.background.enabled = false;
+    melody.waveform = "sawtooth";
+    melody.filter = { enabled: true, type: "lowpass", cutoff: 600, q: 12 };
+    const plain = await engine.exportWav({}, spectrum, melody);
+    melody.acid = { enabled: true, amount: 0.55, decay: 0.18, accent: 0.45, slide: 0.06 };
+    const acid = await engine.exportWav({}, spectrum, melody);
+    results.melodyLength = acid.length;
+    results.expectedLength = 44 + Math.round(spectrum.peaks.length * 0.1 * 44100) * 4;
+    results.melodyNonzero = acid.slice(44).some(value => value !== 0);
+    results.acidDifferent = acid.some((value, index) => value !== plain[index]);
+    const playing = structuredClone(initialAudioSettings);
+    playing.mode = "melody";
+    playing.bpm = 0;
+    const heard = [];
+    await engine.play({ H: 2, O: 1 }, null, playing, note => heard.push(note.symbol));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    results.zeroBpmNotes = heard.length;
+    playing.bpm = 300;
+    engine.update(playing);
+    await new Promise(resolve => setTimeout(resolve, 900));
+    results.loopNotes = heard;
+    playing.bpm = 0;
+    engine.update(playing);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const stoppedAt = heard.length;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    results.noMoreNotesAtZero = heard.length === stoppedAt;
+    engine.stop();
+    return results;
+  });
+  for (const layer of ["atoms", "peaks", "background"]) {
+    assert.equal(results[layer].header, "RIFF");
+    assert.equal(results[layer].length, 44 + 44100 * 2 * 2);
+    assert.ok(results[layer].nonzero, `${layer} silent`);
+  }
+  assert.ok(results.stopCancelsPreview);
+  assert.equal(results.melodyLength, results.expectedLength);
+  assert.ok(results.melodyNonzero);
+  assert.ok(results.acidDifferent);
+  assert.equal(results.zeroBpmNotes, 0);
+  assert.ok(results.loopNotes.length >= 4, JSON.stringify(results.loopNotes));
+  assert.deepEqual(results.loopNotes.slice(0, 4), ["H", "H", "O", "H"]);
+  assert.ok(results.noMoreNotesAtZero);
+  const projectPath = path.join(temporary, "project.json");
+  const wavPath = path.join(temporary, "output.wav");
+  await app.evaluate(({ dialog }, paths) => {
+    dialog.showSaveDialog = async (_window, options) => ({
+      canceled: false, filePath: options.defaultPath.endsWith(".wav") ? paths.wav : paths.project,
+    });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.project] });
+  }, { project: projectPath, wav: wavPath });
+  await page.getByRole("button", { name: "Spremi projekt" }).click();
+  await page.getByText("Projekt je spremljen.").waitFor();
+  const project = JSON.parse(await readFile(projectPath, "utf8"));
+  assert.equal(project.formula, "C3H6O");
+  assert.equal(project.spectrumId, "nist:aceton.jdx");
+  assert.equal(project.audio.mode, "melody");
+  assert.equal(project.audio.acid.enabled, true);
+  await page.getByRole("button", { name: "Novi", exact: true }).click();
+  await page.getByRole("button", { name: "Otvori", exact: true }).click();
+  await page.getByText("Učitan spektar: Aceton.").waitFor();
+  await page.getByRole("button", { name: /Izvezi WAV/ }).click();
+  await page.getByText("WAV je izvezen.").waitFor({ timeout: 60000 });
+  assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
+  assert.deepEqual(errors, []);
+  console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
+} finally {
+  if (app) await app.close();
+  vite.kill();
+  await rm(temporary, { recursive: true, force: true });
+}

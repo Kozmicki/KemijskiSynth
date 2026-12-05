@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import Header from "./components/Header.js";
+import Sidebar from "./components/Sidebar.js";
+import PeriodicTable from "./components/PeriodicTable.js";
+import MoleculeEditor from "./components/MoleculeEditor.js";
+import MoleculeInfo from "./components/MoleculeInfo.js";
+import SpectrumViewer from "./components/SpectrumViewer.js";
+import Synthesizer from "./components/Synthesizer.js";
+import AudioControls from "./components/AudioControls.js";
+import Settings from "./components/Settings.js";
+import Library from "./components/Library.js";
+import { parseFormula, formatFormula } from "./chemistry/formulas.js";
+import { validateProject } from "./chemistry/projects.js";
+import { AudioEngine, initialAudioSettings } from "./audio/audioEngine.js";
+
+const titles = { studio: "Studio", elements: "Periodni sustav", molecules: "Molekule",
+  spectrum: "IR spektri", library: "Biblioteka", settings: "Postavke" };
+const api = window.kemijski;
+
+export default function App() {
+  const [page, setPage] = useState("studio");
+  const [formula, setFormula] = useState("H2O");
+  const [selectedElement, setSelectedElement] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  const [spectrumId, setSpectrumId] = useState(null);
+  const [spectrum, setSpectrum] = useState(null);
+  const [audio, setAudio] = useState(() => structuredClone(initialAudioSettings));
+  const [playback, setPlayback] = useState("stopped");
+  const [currentNote, setCurrentNote] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [loadingSpectrum, setLoadingSpectrum] = useState(false);
+  const [pythonPath, setPythonPath] = useState("");
+  const [status, setStatus] = useState("Odaberite molekulu ili elemente i pokrenite zvuk.");
+  const [error, setError] = useState("");
+  const engine = useRef(null);
+  if (!engine.current) engine.current = new AudioEngine();
+  const playToken = useRef(0);
+  const spectrumToken = useRef(0);
+  const parsed = useMemo(() => {
+    try { return { counts: formula.trim() ? parseFormula(formula) : {}, error: "" }; }
+    catch (exception) { return { counts: {}, error: exception.message }; }
+  }, [formula]);
+
+  function report(message) { setError(""); setStatus(message); }
+  function fail(exception) { setStatus(""); setError(exception.message || String(exception)); }
+  function stopAll(state = "stopped") {
+    playToken.current++;
+    engine.current.stop();
+    setPlayback(state);
+    setCurrentNote(null);
+  }
+
+  function changeAudio(next) {
+    if (next.mode !== audio.mode) stopAll();
+    const source = engine.current.graph?.sequence?.layer;
+    const solo = Object.values(next.layers).some(layer => layer.enabled && layer.solo);
+    if (next.bpm === 0 || next.muted || (source &&
+        (!next.layers[source].enabled || (solo && !next.layers[source].solo)))) setCurrentNote(null);
+    setAudio(next);
+  }
+
+  useEffect(() => {
+    if (!api) { fail(new Error("Sučelje je dostupno samo unutar Electron aplikacije.")); return; }
+    api.listSpectra().then(setCatalog).catch(fail);
+    api.getSettings().then(result => setPythonPath(result.pythonPath)).catch(fail);
+    const activeEngine = engine.current;
+    return () => activeEngine.stop();
+  }, []);
+
+  useEffect(() => {
+    try { engine.current.update(audio); }
+    catch (exception) { stopAll(); fail(exception); }
+  }, [audio]);
+
+  async function loadSpectrum(id, updateFormula = true) {
+    const token = ++spectrumToken.current;
+    stopAll();
+    setSpectrumId(id);
+    setSpectrum(null);
+    setLoadingSpectrum(true);
+    report("Učitavam i analiziram stvarni JCAMP spektar...");
+    try {
+      const result = await api.analyzeSpectrum(id);
+      if (token !== spectrumToken.current) return;
+      setSpectrum(result);
+      if (updateFormula) {
+        const nextFormula = result.library.formula || result.formula;
+        if (nextFormula) {
+          parseFormula(nextFormula);
+          setFormula(nextFormula);
+        }
+      }
+      report(`Učitan spektar: ${result.library.name}.`);
+    } catch (exception) {
+      if (token === spectrumToken.current) fail(exception);
+    } finally {
+      if (token === spectrumToken.current) setLoadingSpectrum(false);
+    }
+  }
+
+  async function importSpectrum() {
+    try {
+      const id = await api.importSpectrum();
+      if (!id) return;
+      setCatalog(await api.listSpectra());
+      await loadSpectrum(id);
+      setPage("spectrum");
+    } catch (exception) { fail(exception); }
+  }
+
+  function changeFormula(value) {
+    stopAll();
+    setFormula(value);
+  }
+
+  function changeCount(symbol, delta) {
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    const counts = { ...parsed.counts, [symbol]: (parsed.counts[symbol] || 0) + delta };
+    if (counts[symbol] <= 0) delete counts[symbol];
+    changeFormula(formatFormula(counts));
+    setError("");
+  }
+
+  async function chooseElement(element) {
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    setSelectedElement(element);
+    changeCount(element.symbol, 1);
+    try { await engine.current.preview(element, audio); }
+    catch (exception) { fail(exception); }
+  }
+
+  async function play() {
+    if (busy) return;
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    const token = ++playToken.current;
+    setBusy(true);
+    try {
+      await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote);
+      if (token !== playToken.current) { engine.current.stop(); return; }
+      setPlayback("playing");
+      report("Reprodukcija aktivnih slojeva.");
+    } catch (exception) {
+      if (token === playToken.current) fail(exception);
+    } finally { setBusy(false); }
+  }
+
+  async function exportAudio() {
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    setBusy(true);
+    try {
+      report("Pripremam WAV...");
+      const bytes = await engine.current.exportWav(parsed.counts, spectrum, audio);
+      if (await api.exportWav(bytes)) report("WAV je izvezen.");
+      else report("Izvoz je otkazan.");
+    } catch (exception) { fail(exception); }
+    finally { setBusy(false); }
+  }
+
+  function newProject() {
+    spectrumToken.current++;
+    stopAll();
+    setFormula("H2O");
+    setSpectrumId(null);
+    setSpectrum(null);
+    setLoadingSpectrum(false);
+    setAudio(structuredClone(initialAudioSettings));
+    setSelectedElement(null);
+    report("Novi projekt.");
+  }
+
+  async function saveProject() {
+    try {
+      if (parsed.error) throw new Error(parsed.error);
+      const project = validateProject({ version: 1, formula, spectrumId, audio });
+      if (await api.saveProject(project)) report("Projekt je spremljen.");
+    } catch (exception) { fail(exception); }
+  }
+
+  async function openProject() {
+    try {
+      const data = await api.openProject();
+      if (!data) return;
+      const project = validateProject(data);
+      stopAll();
+      spectrumToken.current++;
+      setFormula(project.formula);
+      setAudio(project.audio);
+      setSpectrum(null);
+      setSpectrumId(project.spectrumId);
+      setLoadingSpectrum(false);
+      if (project.spectrumId) {
+        await loadSpectrum(project.spectrumId, false);
+      } else {
+        report("Projekt je otvoren.");
+      }
+      setPage("studio");
+    } catch (exception) { fail(exception); }
+  }
+
+  const editor = <MoleculeEditor formula={formula} counts={parsed.counts} formulaError={parsed.error}
+    onFormula={changeFormula} onChangeCount={changeCount} onOpenElements={() => setPage("elements")} />;
+  const info = <MoleculeInfo spectrum={spectrum} counts={parsed.counts} />;
+  const library = <Library items={catalog} selectedId={spectrumId} onImport={importSpectrum}
+    onSelect={id => { loadSpectrum(id); setPage("spectrum"); }} busy={loadingSpectrum} />;
+  return <div className="app-shell">
+    <Sidebar page={page} onSelect={setPage} />
+    <main className="workspace">
+      <Header title={titles[page]} status={status} error={error} onNew={newProject} onOpen={openProject} onSave={saveProject} />
+      <div className="content">
+        {page === "studio" && <>
+          <div className="studio-intro"><div><p className="eyebrow">ZNANOST SUSREĆE ZVUK</p>
+            <h2>Molekule koje možete čuti.</h2><p>Izgradite sastav, učitajte izmjereni IR spektar i oblikujte njegov zvuk.</p></div>
+            <button onClick={() => setPage("library")}>Istraži spektre ↗</button></div>
+          <div className="two-columns">{editor}{info}</div>
+          <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts} currentNote={currentNote} />
+          {spectrum && <SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />}
+        </>}
+        {page === "elements" && <><PeriodicTable counts={parsed.counts} selected={selectedElement} currentNote={currentNote} onElement={chooseElement} />{editor}</>}
+        {page === "molecules" && <><div className="two-columns">{editor}{info}</div>
+          <section className="card"><p className="eyebrow">BRZI ODABIR</p><h2>Poznate formule</h2>
+            <div className="button-group">{[["Voda", "H2O"], ["Aceton", "C3H6O"], ["Etanol", "C2H6O"],
+              ["Glukoza", "C6H12O6"], ["Kalcijev hidroksid", "Ca(OH)2"]].map(([name, value]) =>
+              <button key={value} onClick={() => { changeFormula(value); report(`Formula: ${name}.`); }}>{name} · {value}</button>)}</div>
+            <p className="hint">Promjena formule ne mijenja odabrani spektar; učitajte odgovarajući spektar u biblioteci.</p>
+          </section></>}
+        {page === "spectrum" && <><SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />{info}</>}
+        {page === "library" && library}
+        {page === "settings" && <Settings pythonPath={pythonPath} audio={audio} onAudio={changeAudio}
+          onChoosePython={async () => { try { const result = await api.selectPython(); if (result !== null) { setPythonPath(result); report("Python je odabran."); } } catch (exception) { fail(exception); } }}
+          onResetPython={async () => { try { setPythonPath(await api.resetPython()); report("Koristi se automatski Python."); } catch (exception) { fail(exception); } }} />}
+      </div>
+    </main>
+    <AudioControls state={playback} busy={busy || loadingSpectrum} audio={audio} onAudio={changeAudio} onPlay={play}
+      onPause={() => { stopAll("paused"); report("Pauzirano. Play ponovno pokreće slojeve."); }}
+      onStop={() => { stopAll(); report("Zvuk je zaustavljen."); }} onExport={exportAudio} />
+  </div>;
+}

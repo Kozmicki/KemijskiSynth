@@ -1,0 +1,222 @@
+[
+  {
+    "name": "Aceton",
+    "formula": "C3H6O",
+    "cas_number": "67-64-1",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=acetone&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C67641&Index=1&Type=IR",
+    "file_name": "aceton.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Etanol",
+    "formula": "C2H6O",
+    "cas_number": "64-17-5",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=ethanol&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C64175&Index=1&Type=IR",
+    "file_name": "etanol.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Dimetil eter",
+    "formula": "C2H6O",
+    "cas_number": "115-10-6",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=dimethyl+ether&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C115106&Index=1&Type=IR",
+    "file_name": "dimetil_eter.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Octena kiselina",
+    "formula": "C2H4O2",
+    "cas_number": "64-19-7",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=acetic+acid&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C64197&Index=1&Type=IR",
+    "file_name": "octena_kiselina.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Metanol",
+    "formula": "CH4O",
+    "cas_number": "67-56-1",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=methanol&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C67561&Index=1&Type=IR",
+    "file_name": "metanol.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Formaldehid",
+    "formula": "CH2O",
+    "cas_number": "50-00-0",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=formaldehyde&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C50000&Index=1&Type=IR",
+    "file_name": "formaldehid.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Acetaldehid",
+    "formula": "C2H4O",
+    "cas_number": "75-07-0",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=acetaldehyde&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C75070&Index=1&Type=IR",
+    "file_name": "acetaldehid.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Benzen",
+    "formula": "C6H6",
+    "cas_number": "71-43-2",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=benzene&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C71432&Index=1&Type=IR",
+    "file_name": "benzen.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Toluen",
+    "formula": "C7H8",
+    "cas_number": "108-88-3",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=toluene&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C108883&Index=1&Type=IR",
+    "file_name": "toluen.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Voda",
+    "formula": "H2O",
+    "cas_number": "7732-18-5",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=water&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C7732185&Index=1&Type=IR",
+    "file_name": "voda.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Amonijak",
+    "formula": "NH3",
+    "cas_number": "7664-41-7",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=ammonia&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C7664417&Index=1&Type=IR",
+    "file_name": "amonijak.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Metan",
+    "formula": "CH4",
+    "cas_number": "74-82-8",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=methane&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C74828&Index=1&Type=IR",
+    "file_name": "metan.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Eten",
+    "formula": "C2H4",
+    "cas_number": "74-85-1",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=ethylene&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C74851&Index=1&Type=IR",
+    "file_name": "eten.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Etin",
+    "formula": "C2H2",
+    "cas_number": "74-86-2",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=acetylene&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C74862&Index=1&Type=IR",
+    "file_name": "etin.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Ugljikov dioksid",
+    "formula": "CO2",
+    "cas_number": "124-38-9",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=carbon+dioxide&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C124389&Index=1&Type=IR",
+    "file_name": "ugljikov_dioksid.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Ugljikov monoksid",
+    "formula": "CO",
+    "cas_number": "630-08-0",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=carbon+monoxide&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C630080&Index=1&Type=IR",
+    "file_name": "ugljikov_monoksid.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Dušikov dioksid",
+    "formula": "NO2",
+    "cas_number": "10102-44-0",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=nitrogen+dioxide&Units=SI",
+    "spectrum_url": "",
+    "file_name": "dusikov_dioksid.jdx",
+    "status": "unavailable",
+    "reason": "NIST record found, but it does not list an IR spectrum."
+  },
+  {
+    "name": "Sumporov dioksid",
+    "formula": "SO2",
+    "cas_number": "7446-09-5",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=sulfur+dioxide&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C7446095&Index=1&Type=IR",
+    "file_name": "sumporov_dioksid.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Cikloheksan",
+    "formula": "C6H12",
+    "cas_number": "110-82-7",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=cyclohexane&Units=SI",
+    "spectrum_url": "https://webbook.nist.gov/cgi/cbook.cgi?JCAMP=C110827&Index=1&Type=IR",
+    "file_name": "cikloheksan.jdx",
+    "status": "already_valid",
+    "reason": null
+  },
+  {
+    "name": "Glukoza",
+    "formula": "C6H12O6",
+    "cas_number": "50-99-7",
+    "source": "NIST Chemistry WebBook",
+    "record_url": "https://webbook.nist.gov/cgi/cbook.cgi?Name=glucose&Units=SI",
+    "spectrum_url": "",
+    "file_name": "glukoza.jdx",
+    "status": "unavailable",
+    "reason": "NIST record found, but it does not list an IR spectrum."
+  }
+]

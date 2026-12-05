@@ -1,0 +1,77 @@
+{
+  "name": "kemijski-synth",
+  "version": "1.0.0",
+  "description": "Desktop sonifikacija kemijskih elemenata i IR spektara",
+  "author": "Kemijski Synth",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.js",
+  "scripts": {
+    "dev": "concurrently -k -s first \"vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:127.0.0.1:5173 && cross-env NODE_ENV=development electron .\"",
+    "build": "vite build",
+    "dist": "npm run build && electron-builder",
+    "test": "node tests/run-tests.js",
+    "test:desktop": "node tests/electron-integration.js"
+  },
+  "dependencies": {
+    "periodic-table-data": "^1.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tone": "^15.1.22"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.3",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.2",
+    "vite": "^8.4.1",
+    "wait-on": "^9.0.4"
+  },
+  "build": {
+    "appId": "hr.kemijskisynth.desktop",
+    "productName": "Kemijski Synth",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "python",
+        "to": "appdata/python"
+      },
+      {
+        "from": "kemijski_synth.py",
+        "to": "appdata/kemijski_synth.py"
+      },
+      {
+        "from": "spectra",
+        "to": "appdata/spectra"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "dmg"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

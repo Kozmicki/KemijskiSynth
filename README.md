@@ -1,0 +1,54 @@
+# Kemijski Synth
+
+Desktop aplikacija za sonifikaciju kemijskih elemenata, molekulskih formula i stvarnih IR spektara. Postojeće Python, web i Swift aplikacije sačuvane su odvojeno.
+
+## Pokretanje na macOS-u
+
+Potrebni su Node.js 22.12 ili noviji (preporučuje se aktualni LTS), npm i Python 3 dostupan kao `python3`. Na Windowsu aplikacija traži `python`; putanja se može odabrati u Postavkama. Python analiza koristi standardnu biblioteku.
+
+```bash
+cd /Users/gluvicuko/Projekti/Python/KemijskiSynth
+npm install
+npm run dev
+```
+
+Prvi instalacijski postupak preuzima Electron. Na Windowsu i Linuxu koristite vlastitu putanju do projekta.
+
+## Korištenje
+
+U Molekulama upišite formulu, uključujući zagrade, ili u periodnom sustavu odaberite atome. Klik na element dodaje jedan atom i kratko ga reproducira kroz trenutačni lanac efekata. U Biblioteci odaberite ili uvezite spektar. Studio upravlja s tri sloja, njihovim solo/glasnoćom/panoramom, omotnicom, filterom i efektima. Donja traka ima Play, Pauza, Stop, master, mute i izvoz WAV-a. Pauza zaustavlja tonove; Play ih ponovno pokreće od početka.
+
+Projekti su JSON datoteke. Spremaju formulu, identifikator spektra i postavke, ne zvuk niti sadržaj uvezenog spektra. Stariji projekti ostaju podržani. Za prijenos projekta na drugo računalo prvo ponovno uvezite isti vlastiti `.jdx`. WAV je stereo, 44,1 kHz, 16-bit; trajanje istodobnih slojeva podešava se u Postavkama.
+
+Atomski glasovi slijede `261.625565 × 2^((Z−1)/12)` Hz; IR vrhovi slijede `29979245800 × valni_broj / 2^37` Hz. Svaki atom ima zaseban oscilator. Najviše je 128 atomskih, 16 vršnih i 36 pozadinskih glasova. Ako frekvencija aktivnog sloja prelazi Nyquistovu granicu uređaja, reprodukcija prijavljuje pogrešku umjesto mijenjanja frekvencije. Isključite taj sloj ili promijenite sastav.
+
+U Studiju odaberite **Melodija** i pritisnite Play. Čujni IR vrhovi sviraju redom prema valnom broju; ako ih nema ili nisu čujni prema uključenim i Solo slojevima, svaki atom iz formule postaje jedan korak. Izvor melodije odabire se pri pokretanju: za promjenu izvora pritisnite Stop pa Play. Ostali čujni slojevi i dalje zvuče istodobno.
+
+Radi skladnijeg zvuka frekvencije se oktavno preslikavaju i zaokružuju na C-mol ljestvicu (C3–C5). To je glazbena interpretacija, ne fizičko mjerenje. Prikazuje se trenutni ton i pripadni atom ili IR valni broj; IR vrhovi nisu lažno pripisani pojedinim atomima. Atomska melodija označava aktivni element u periodnom sustavu.
+
+Melodija se ponavlja brzinom 0–300 BPM, s dvije note po otkucaju. Na 0 BPM koraci ne sviraju; ostali istodobni slojevi mogu i dalje zvučati. WAV melodije sadrži jedan puni krug, pa mu trajanje ovisi o broju nota i tempu; za izvoz su potrebni BPM veći od 0 i trajanje do 60 sekundi.
+
+Za acid zvuk pritisnite **Acid preset**: odabiru se melodija, pilasti val, rezonantni low-pass i distortion, a samo izvor melodije postavlja se na Solo. Podesite cutoff, rezonanciju, envelope amount, filter decay, accent i slide te dodajte chorus, phaser, delay, reverb ili trance gate. Acid omotnica filtera, accent i slide aktiviraju se po notama u melodijskom načinu; omotnica zahtijeva uključen filter. Efekti utječu i na WAV.
+
+React komponente koriste `.js` datoteke s JSX sintaksom koju obrađuje Vite; ne postoje `.jsx` datoteke u izvornom kodu.
+
+## Podaci i ograničenja
+
+Lokalna [biblioteka spektara](spectra/README.md) sadrži 18 stvarnih NIST Chemistry WebBook spektara; njihov izvor i status nalaze se u [manifestu](spectra/manifest.json). Aceton je u `spectra/aceton.jdx`; zasebna korijenska datoteka nije bila prisutna. Podaci o 118 elemenata dolaze iz PubChem podataka paketa `periodic-table-data`; dio naziva prikazan je na engleskom. Reprezentativne izotopske mase nisu standardne atomske težine.
+
+Python podržava nekomprimirane `XYDATA=(X++(Y..Y))` i `PEAK TABLE`, faktore, DELTAX i broj točaka. Mikrometri se pretvaraju u cm⁻¹, transmitancija u 1−T, a postotna transmitancija najprije u udio. Male vrijednosti izvan raspona mjerenja ostaju prikazane uz upozorenje; za audio se jačina ograničava na 0–1. Apsorbancija i podržani apsorpcijski koeficijenti normaliziraju se za audio. Područja bez mjernih točaka u pozadini su tiha, ne predstavljaju izmjerene vrijednosti. Nepoznate Y jedinice prikazuju se bez sonifikacije. Komprimirani SQZ/DIF/DUP nisu podržani i prijavljuju se kao pogreška. Tablica vrhova ne predstavlja puni spektar i zato nema pozadinski sloj.
+
+## Provjera i pakiranje
+
+```bash
+npm test
+npm run test:desktop
+npm run build
+npm run dist
+```
+
+Desktop test pokreće stvarni Electron i privremeni Vite poslužitelj na portu 5173. `dist` izrađuje paket za trenutačni OS; za ostale platforme potrebni su odgovarajući alati i provjera na ciljnom sustavu. Python nije ugrađen u paket: instalirajte Python 3 ili ga odaberite u Postavkama. Struktura `resources/python-runtime` omogućuje kasnije dodavanje vlastitog Python runtimea. Paket bez Apple Developer certifikata nije potpisan ni notariziran te macOS može blokirati otvaranje.
+
+## Licenca
+
+Izvorni kod licenciran je pod MIT licencom; pogledajte [LICENSE](LICENSE). Uključeni IR spektri su podaci NIST Chemistry WebBooka, a ne dio MIT licence. NIST dopušta distribuciju svojih podataka uz izričitu atribuciju; izvori pojedinačnih spektara navedeni su u [spectra/README.md](spectra/README.md). NIST ne odobrava niti podupire ovaj projekt.

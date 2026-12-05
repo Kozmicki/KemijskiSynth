@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+venv/
+.pytest_cache/
+.coverage
+generated_audio/
