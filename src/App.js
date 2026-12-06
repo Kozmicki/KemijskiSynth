@@ -51,10 +51,16 @@ export default function App() {
   }
 
   function changeAudio(next) {
-    if (next.mode !== audio.mode) stopAll();
+    const patchChanged = JSON.stringify(next.patchbay.cables) !== JSON.stringify(audio.patchbay.cables);
+    const patchSourceChanged = next.patchbay.source !== audio.patchbay.source;
+    if (next.mode !== audio.mode || next.synth.lfo.target !== audio.synth.lfo.target ||
+        next.synth.lfo.enabled !== audio.synth.lfo.enabled ||
+        (["sequencer", "modular"].includes(next.mode) && next.sequencer.length !== audio.sequencer.length) ||
+        (next.mode === "modular" && (patchChanged || patchSourceChanged))) stopAll();
     const source = engine.current.graph?.sequence?.layer;
+    const modularSource = engine.current.graph?.modular;
     const solo = Object.values(next.layers).some(layer => layer.enabled && layer.solo);
-    if (next.bpm === 0 || next.muted || (source &&
+    if (next.bpm === 0 || next.muted || (source && !modularSource &&
         (!next.layers[source].enabled || (solo && !next.layers[source].solo)))) setCurrentNote(null);
     setAudio(next);
   }

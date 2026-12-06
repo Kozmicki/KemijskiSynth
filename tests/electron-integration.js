@@ -100,7 +100,7 @@ try {
     melody.layers.atoms.enabled = false;
     melody.layers.background.enabled = false;
     melody.waveform = "sawtooth";
-    melody.filter = { enabled: true, type: "lowpass", cutoff: 600, q: 12 };
+    melody.filter = { enabled: true, type: "lowpass", cutoff: 600, q: 12, slope: -24 };
     const plain = await engine.exportWav({}, spectrum, melody);
     melody.acid = { enabled: true, amount: 0.55, decay: 0.18, accent: 0.45, slide: 0.06 };
     const acid = await engine.exportWav({}, spectrum, melody);
@@ -108,6 +108,81 @@ try {
     results.expectedLength = 44 + Math.round(spectrum.peaks.length * 0.1 * 44100) * 4;
     results.melodyNonzero = acid.slice(44).some(value => value !== 0);
     results.acidDifferent = acid.some((value, index) => value !== plain[index]);
+    const bass = structuredClone(initialAudioSettings);
+    bass.mode = "sequencer";
+    bass.bpm = 120;
+    bass.sequencer.length = 8;
+    bass.waveform = "pulse";
+    bass.filter = { enabled: true, type: "lowpass", cutoff: 1200, q: 3, slope: -24 };
+    bass.acid.enabled = true;
+    bass.synth = { ...bass.synth, pulseWidth: 0.3, subLevel: 0.35, noiseLevel: 0.1,
+      lfo: { enabled: true, waveform: "triangle", rate: 0.5, depth: 0.15, target: "filter" } };
+    bass.eq = { ...bass.eq, low: 2, mid: -1, high: 1 };
+    const bassWav = await engine.exportWav({}, null, bass);
+    results.bassWav = { header: String.fromCharCode(...bassWav.slice(0, 4)),
+      nonzero: bassWav.slice(44).some(value => value !== 0) };
+    const modular = structuredClone(initialAudioSettings);
+    modular.mode = "modular";
+    modular.bpm = 300;
+    modular.sequencer.length = 8;
+    modular.synth.subLevel = 0.3;
+    modular.synth.noiseLevel = 0.1;
+    modular.synth.lfo.enabled = true;
+    modular.synth.lfo.depth = 0.15;
+    modular.patchbay.cables.push(
+      { from: "lfo.cv", to: "vcf.cutoff" },
+      { from: "lfo.cv", to: "vco.pitch" },
+      { from: "lfo.cv", to: "vca.level" },
+      { from: "env.cv", to: "vcf.cutoff" },
+      { from: "env.cv", to: "vca.level" },
+    );
+    const modularWav = await engine.exportWav({}, null, modular);
+    results.modularWav = { header: String.fromCharCode(...modularWav.slice(0, 4)),
+      nonzero: modularWav.slice(44).some(value => value !== 0) };
+    const tunedModular = structuredClone(modular);
+    tunedModular.synth.vco.octave = 1;
+    const tunedWav = await engine.exportWav({}, null, tunedModular);
+    results.vcoTuneChangesAudio =
+      tunedWav.slice(44).some((value, index) => value !== modularWav[index + 44]);
+    const mutedVca = structuredClone(modular);
+    mutedVca.synth.vca.level = 0;
+    const mutedVcaWav = await engine.exportWav({}, null, mutedVca);
+    results.vcaLevelMutesOutput = !mutedVcaWav.slice(44).some(value => value !== 0);
+    const moleculeModular = structuredClone(modular);
+    moleculeModular.patchbay.source = "molecule";
+    moleculeModular.filter.enabled = true;
+    moleculeModular.filter.cutoff = 1600;
+    const moleculeWav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, moleculeModular);
+    results.moleculeModularWav = { header: String.fromCharCode(...moleculeWav.slice(0, 4)),
+      nonzero: moleculeWav.slice(44).some(value => value !== 0) };
+    const bothSource = structuredClone(modular);
+    bothSource.patchbay.source = "both";
+    const bothWav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, bothSource);
+    results.bothSourceWav = { header: String.fromCharCode(...bothWav.slice(0, 4)),
+      nonzero: bothWav.slice(44).some(value => value !== 0),
+      differsFromVco: bothWav.slice(44).some((value, index) => value !== modularWav[index + 44]) };
+    const moleculeOnly = structuredClone(modular);
+    moleculeOnly.patchbay.source = "molecule";
+    const moleculeOnlyWav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, moleculeOnly);
+    results.bothSourceWav.differsFromMolecule =
+      bothWav.slice(44).some((value, index) => value !== moleculeOnlyWav[index + 44]);
+    const disconnectedPatch = structuredClone(modular);
+    disconnectedPatch.patchbay.cables = disconnectedPatch.patchbay.cables
+      .filter(cable => cable.to !== "env.gate");
+    try {
+      await engine.exportWav({}, null, disconnectedPatch);
+      results.disconnectedPatchRejected = false;
+    } catch (error) {
+      results.disconnectedPatchRejected = /SEQ GATE/.test(error.message);
+    }
+    const silentBass = structuredClone(bass);
+    silentBass.sequencer.steps = silentBass.sequencer.steps.map(step => ({ ...step, enabled: false }));
+    try {
+      await engine.exportWav({}, null, silentBass);
+      results.silentBassRejected = false;
+    } catch (error) {
+      results.silentBassRejected = /korak sekvencera/.test(error.message);
+    }
     const playing = structuredClone(initialAudioSettings);
     playing.mode = "melody";
     playing.bpm = 0;
@@ -126,6 +201,18 @@ try {
     await new Promise(resolve => setTimeout(resolve, 350));
     results.noMoreNotesAtZero = heard.length === stoppedAt;
     engine.stop();
+    const bassLoop = structuredClone(initialAudioSettings);
+    bassLoop.mode = "sequencer";
+    bassLoop.bpm = 300;
+    bassLoop.sequencer.length = 2;
+    bassLoop.sequencer.steps[0] = { enabled: true, note: 0, accent: false, slide: false };
+    bassLoop.sequencer.steps[1] = { enabled: true, note: 7, accent: false, slide: false };
+    bassLoop.sequencer.steps[2] = { enabled: true, note: 12, accent: false, slide: false };
+    const bassSteps = [];
+    await engine.play({}, null, bassLoop, note => bassSteps.push(note.step));
+    await new Promise(resolve => setTimeout(resolve, 900));
+    engine.stop();
+    results.sequencerSteps = bassSteps;
     return results;
   });
   for (const layer of ["atoms", "peaks", "background"]) {
@@ -137,10 +224,25 @@ try {
   assert.equal(results.melodyLength, results.expectedLength);
   assert.ok(results.melodyNonzero);
   assert.ok(results.acidDifferent);
+  assert.equal(results.bassWav.header, "RIFF");
+  assert.ok(results.bassWav.nonzero);
+  assert.equal(results.modularWav.header, "RIFF");
+  assert.ok(results.modularWav.nonzero);
+  assert.ok(results.vcoTuneChangesAudio);
+  assert.ok(results.vcaLevelMutesOutput);
+  assert.equal(results.moleculeModularWav.header, "RIFF");
+  assert.ok(results.moleculeModularWav.nonzero);
+  assert.equal(results.bothSourceWav.header, "RIFF");
+  assert.ok(results.bothSourceWav.nonzero);
+  assert.ok(results.bothSourceWav.differsFromVco);
+  assert.ok(results.bothSourceWav.differsFromMolecule);
+  assert.ok(results.disconnectedPatchRejected);
+  assert.ok(results.silentBassRejected);
   assert.equal(results.zeroBpmNotes, 0);
   assert.ok(results.loopNotes.length >= 4, JSON.stringify(results.loopNotes));
   assert.deepEqual(results.loopNotes.slice(0, 4), ["H", "H", "O", "H"]);
   assert.ok(results.noMoreNotesAtZero);
+  assert.deepEqual(results.sequencerSteps.slice(0, 4), [0, 1, 0, 1]);
   const projectPath = path.join(temporary, "project.json");
   const wavPath = path.join(temporary, "output.wav");
   await app.evaluate(({ dialog }, paths) => {
@@ -156,12 +258,70 @@ try {
   assert.equal(project.spectrumId, "nist:aceton.jdx");
   assert.equal(project.audio.mode, "melody");
   assert.equal(project.audio.acid.enabled, true);
+  await page.getByLabel("Način sviranja").selectOption("sequencer");
+  await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
+  assert.equal(await page.locator(".sequencer-step").count(), 32);
+  const octaveKnob = page.getByLabel("Octave");
+  await octaveKnob.focus();
+  await octaveKnob.press("ArrowRight");
+  await page.getByText("+1 oct", { exact: true }).waitFor();
+  await octaveKnob.press("ArrowLeft");
+  await page.getByText("0 oct", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Play/ }).click();
+  await page.getByText(/Korak \d+ · /).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: "Novi", exact: true }).click();
   await page.getByRole("button", { name: "Otvori", exact: true }).click();
   await page.getByText("Učitan spektar: Aceton.").waitFor();
   await page.getByRole("button", { name: /Izvezi WAV/ }).click();
   await page.getByText("WAV je izvezen.").waitFor({ timeout: 60000 });
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
+  await page.getByLabel("Način sviranja").selectOption("modular");
+  await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  const lfoJack = page.getByLabel("LFO CV out");
+  const cutoffJack = page.getByLabel("VCF Cutoff CV input");
+  await lfoJack.scrollIntoViewIfNeeded();
+  await cutoffJack.scrollIntoViewIfNeeded();
+  const lfoBox = await lfoJack.boundingBox();
+  const cutoffBox = await cutoffJack.boundingBox();
+  await page.mouse.move(lfoBox.x + lfoBox.width / 2, lfoBox.y + lfoBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cutoffBox.x + cutoffBox.width / 2, cutoffBox.y + cutoffBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
+  await page.getByLabel("Patch pattern").selectOption("molecule-filter");
+  assert.equal(await page.getByLabel("Modularni izvor").inputValue(), "molecule");
+  await page.getByLabel("Patch pattern").selectOption("molecule-both");
+  assert.equal(await page.getByLabel("Modularni izvor").inputValue(), "both");
+  await page.getByLabel("Patch pattern").selectOption("molecule-filter");
+  await page.getByLabel("MOLECULE Atoms out output").waitFor();
+  await page.getByLabel("MOLECULE IR peaks out output").waitFor();
+  await page.getByRole("button", { name: "Ukloni kabel MOLECULE Atoms out do MIXER Audio in" }).click();
+  const moleculeJack = page.getByLabel("MOLECULE Atoms out output");
+  const mixerJack = page.getByLabel("MIXER Audio in input");
+  await moleculeJack.scrollIntoViewIfNeeded();
+  await mixerJack.scrollIntoViewIfNeeded();
+  const moleculeBox = await moleculeJack.boundingBox();
+  const mixerBox = await mixerJack.boundingBox();
+  await page.mouse.move(moleculeBox.x + moleculeBox.width / 2, moleculeBox.y + moleculeBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(mixerBox.x + mixerBox.width / 2, mixerBox.y + mixerBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.locator(".patch-cable-list button").filter({ hasText: "molecule atoms out → mixer in" }).waitFor();
+  await page.getByLabel("Sekvencer pattern").selectOption("arpeggio");
+  assert.equal(await page.getByLabel("Duljina sekvencera").inputValue(), "8");
+  await page.getByRole("button", { name: "Spremi projekt" }).click();
+  await page.getByText("Projekt je spremljen.").waitFor();
+  const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
+  assert.equal(modularProject.audio.mode, "modular");
+  assert.equal(modularProject.audio.patchbay.source, "molecule");
+  assert.equal(modularProject.audio.sequencer.length, 8);
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "env.cv" && cable.to === "vcf.cutoff"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "molecule.atoms.out" && cable.to === "mixer.in"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "molecule.peaks.out" && cable.to === "mixer.in"));
   assert.deepEqual(errors, []);
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {

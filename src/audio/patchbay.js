@@ -1,0 +1,221 @@
+export const patchPorts = [
+  { id: "vco.out", module: "VCO", label: "Audio out", direction: "output", type: "audio" },
+  { id: "vco.pitch", module: "VCO", label: "1V/oct", direction: "input", type: "cv" },
+  { id: "sub.out", module: "SUB", label: "Audio out", direction: "output", type: "audio" },
+  { id: "noise.out", module: "NOISE", label: "Audio out", direction: "output", type: "audio" },
+  { id: "molecule.out", module: "MOLECULE", label: "All layers out", direction: "output", type: "audio" },
+  { id: "molecule.atoms.out", module: "MOLECULE", label: "Atoms out", direction: "output", type: "audio" },
+  { id: "molecule.peaks.out", module: "MOLECULE", label: "IR peaks out", direction: "output", type: "audio" },
+  { id: "molecule.background.out", module: "MOLECULE", label: "IR background out", direction: "output", type: "audio" },
+  { id: "lfo.cv", module: "LFO", label: "CV out", direction: "output", type: "cv" },
+  { id: "seq.pitch", module: "SEQ", label: "Pitch CV", direction: "output", type: "cv" },
+  { id: "seq.gate", module: "SEQ", label: "Gate out", direction: "output", type: "gate" },
+  { id: "mixer.in", module: "MIXER", label: "Audio in", direction: "input", type: "audio" },
+  { id: "mixer.out", module: "MIXER", label: "Audio out", direction: "output", type: "audio" },
+  { id: "env.in", module: "ADSR", label: "Audio in", direction: "input", type: "audio" },
+  { id: "env.out", module: "ADSR", label: "Audio out", direction: "output", type: "audio" },
+  { id: "env.cv", module: "ADSR", label: "CV out", direction: "output", type: "cv" },
+  { id: "env.gate", module: "ADSR", label: "Gate in", direction: "input", type: "gate" },
+  { id: "vcf.in", module: "VCF", label: "Audio in", direction: "input", type: "audio" },
+  { id: "vcf.out", module: "VCF", label: "Audio out", direction: "output", type: "audio" },
+  { id: "vcf.cutoff", module: "VCF", label: "Cutoff CV", direction: "input", type: "cv" },
+  { id: "vca.in", module: "VCA", label: "Audio in", direction: "input", type: "audio" },
+  { id: "vca.out", module: "VCA", label: "Audio out", direction: "output", type: "audio" },
+  { id: "vca.level", module: "VCA", label: "Level CV", direction: "input", type: "cv" },
+  { id: "output.in", module: "OUTPUT", label: "Audio in", direction: "input", type: "audio" },
+];
+
+const portById = new Map(patchPorts.map(port => [port.id, port]));
+const allowedConnections = new Set([
+  "vco.out>mixer.in", "sub.out>mixer.in", "noise.out>mixer.in", "molecule.out>mixer.in",
+  "molecule.atoms.out>mixer.in", "molecule.peaks.out>mixer.in", "molecule.background.out>mixer.in",
+  "mixer.out>env.in", "env.out>vcf.in", "env.out>vca.in",
+  "vcf.out>vca.in", "vca.out>output.in",
+  "seq.pitch>vco.pitch", "seq.gate>env.gate",
+  "lfo.cv>vco.pitch", "lfo.cv>vcf.cutoff",
+  "lfo.cv>vca.level",
+  "env.cv>vcf.cutoff", "env.cv>vca.level",
+]);
+const throughModules = {
+  "mixer.in": "mixer.out",
+  "env.in": "env.out",
+  "vcf.in": "vcf.out",
+  "vca.in": "vca.out",
+};
+
+export const initialPatchCables = [
+  { from: "vco.out", to: "mixer.in" },
+  { from: "sub.out", to: "mixer.in" },
+  { from: "noise.out", to: "mixer.in" },
+  { from: "molecule.atoms.out", to: "mixer.in" },
+  { from: "molecule.peaks.out", to: "mixer.in" },
+  { from: "molecule.background.out", to: "mixer.in" },
+  { from: "mixer.out", to: "env.in" },
+  { from: "env.out", to: "vcf.in" },
+  { from: "vcf.out", to: "vca.in" },
+  { from: "vca.out", to: "output.in" },
+  { from: "seq.pitch", to: "vco.pitch" },
+  { from: "seq.gate", to: "env.gate" },
+];
+
+const moleculeSourceIds = [
+  "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out",
+];
+const extraCable = (from, to) => ({ from, to });
+const moleculeOnly = layers => initialPatchCables.filter(cable =>
+  !["vco.out", "sub.out", "noise.out"].includes(cable.from) &&
+  (!moleculeSourceIds.includes(cable.from) || layers.includes(cable.from)));
+const moleculeSummed = [
+  ...initialPatchCables.filter(cable => !moleculeSourceIds.includes(cable.from)),
+  extraCable("molecule.out", "mixer.in"),
+];
+const presetSettings = (waveform, filter, synth = {}, envelope = {}, acid = {}) => ({
+  waveform,
+  filter: { enabled: true, type: "lowpass", cutoff: 4200, q: 2, slope: -24, ...filter },
+  synth: {
+    ...synth,
+    vco: { level: 1, octave: 0, semitone: 0, fine: 0, ...(synth.vco || {}) },
+    vca: { level: 1, ...(synth.vca || {}) },
+    lfo: { enabled: false, waveform: "triangle", rate: 0.5, depth: 0, target: "filter",
+      ...(synth.lfo || {}) },
+  },
+  ...envelope,
+  ...(Object.keys(acid).length ? { acid: { ...acid } } : {}),
+});
+const makePatchPreset = (id, name, source, cables, settings) => ({
+  id, name, source, cables, settings,
+});
+const patchBase = [...initialPatchCables];
+
+export const patchPresets = [
+  makePatchPreset("classic", "Classic VCO · saw", "vco", patchBase,
+    presetSettings("sawtooth", { cutoff: 7000, q: 1.2 })),
+  makePatchPreset("acid-303", "Acid bass · ENV → VCF", "vco", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+  ], presetSettings("sawtooth", { cutoff: 700, q: 12 }, {}, {
+    attack: 0.01, decay: 0.16, sustain: 0.25, release: 0.1,
+  }, { enabled: true, amount: 0.58, decay: 0.18, accent: 0.45, slide: 0.06 })),
+  makePatchPreset("lfo-filter", "LFO sweep · VCF", "vco", [
+    ...patchBase, extraCable("lfo.cv", "vcf.cutoff"),
+  ], presetSettings("sawtooth", { cutoff: 1300, q: 4 },
+    { lfo: { enabled: true, waveform: "triangle", rate: 0.32, depth: 0.28 } })),
+  makePatchPreset("env-filter", "ADSR pluck · VCF", "vco", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+  ], presetSettings("triangle", { cutoff: 1100, q: 5 }, {}, {
+    attack: 0.01, decay: 0.28, sustain: 0.12, release: 0.16,
+  }, { enabled: true, amount: 0.72, decay: 0.25, accent: 0.3, slide: 0.04 })),
+  makePatchPreset("lfo-vibrato", "Vibrato · LFO → VCO", "vco", [
+    ...patchBase, extraCable("lfo.cv", "vco.pitch"),
+  ], presetSettings("sawtooth", { cutoff: 6500, q: 1.5 },
+    { lfo: { enabled: true, waveform: "sine", rate: 5.2, depth: 0.045 } })),
+  makePatchPreset("lfo-vca", "Tremolo · LFO → VCA", "vco", [
+    ...patchBase, extraCable("lfo.cv", "vca.level"),
+  ], presetSettings("pulse", { cutoff: 6800, q: 1.2 },
+    { pulseWidth: 0.38, lfo: { enabled: true, waveform: "sine", rate: 4, depth: 0.42 } })),
+  makePatchPreset("env-vca", "ADSR gate · VCA", "vco", [
+    ...patchBase, extraCable("env.cv", "vca.level"),
+  ], presetSettings("square", { cutoff: 5200, q: 1.5 }, {}, {
+    attack: 0.01, decay: 0.32, sustain: 0.08, release: 0.22,
+  })),
+  makePatchPreset("sub-bass", "Sub bass · VCO + VCA", "vco", patchBase,
+    presetSettings("square", { cutoff: 480, q: 4 }, { subLevel: 0.72 },
+      { attack: 0.015, decay: 0.18, sustain: 0.5, release: 0.12 })),
+  makePatchPreset("molecule-filter", "Molekula kroz VCF", "molecule", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+  ],
+    presetSettings("sawtooth", { cutoff: 1800, q: 3 })),
+  makePatchPreset("molecule-atoms", "Molekula · atomi", "molecule",
+    moleculeOnly(["molecule.atoms.out"]),
+    presetSettings("triangle", { cutoff: 2400, q: 2.5 })),
+  makePatchPreset("molecule-peaks", "Molekula · IR vrhovi", "molecule",
+    moleculeOnly(["molecule.peaks.out"]),
+    presetSettings("sawtooth", { cutoff: 1700, q: 5 })),
+  makePatchPreset("molecule-background", "Molekula · IR pozadina", "molecule",
+    moleculeOnly(["molecule.background.out"]),
+    presetSettings("sine", { cutoff: 3200, q: 1.8 })),
+  makePatchPreset("molecule-sum", "Molekula · svi slojevi zbrojeni", "molecule",
+    moleculeSummed, presetSettings("sawtooth", { cutoff: 2100, q: 3 })),
+  makePatchPreset("molecule-env", "Molekula · ADSR sweep", "molecule", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+  ], presetSettings("sawtooth", { cutoff: 900, q: 7 }, {}, {
+    attack: 0.02, decay: 0.7, sustain: 0.15, release: 0.4,
+  }, { enabled: true, amount: 0.8, decay: 0.45, accent: 0.3, slide: 0.04 })),
+  makePatchPreset("molecule-lfo", "Molekula · LFO filter", "molecule", [
+    ...patchBase, extraCable("lfo.cv", "vcf.cutoff"),
+  ], presetSettings("triangle", { cutoff: 1800, q: 4 },
+    { lfo: { enabled: true, waveform: "sine", rate: 0.18, depth: 0.35 } })),
+  makePatchPreset("molecule-vca", "Molekula · ADSR → VCA", "molecule", [
+    ...patchBase, extraCable("env.cv", "vca.level"),
+  ], presetSettings("triangle", { cutoff: 5000, q: 1.8 }, {}, {
+    attack: 0.08, decay: 0.55, sustain: 0.28, release: 0.6,
+  })),
+  makePatchPreset("molecule-both", "Molekula + VCO · dual source", "both", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+    extraCable("lfo.cv", "vcf.cutoff"),
+  ], presetSettings("sawtooth", { cutoff: 1500, q: 5 },
+    { subLevel: 0.28, lfo: { enabled: true, waveform: "triangle", rate: 0.24, depth: 0.2 } })),
+  makePatchPreset("molecule-mod", "Molekula · ADSR + LFO + VCA", "molecule", [
+    ...patchBase, extraCable("env.cv", "vcf.cutoff"),
+    extraCable("lfo.cv", "vcf.cutoff"), extraCable("env.cv", "vca.level"),
+  ], presetSettings("sawtooth", { cutoff: 1200, q: 6 },
+    { lfo: { enabled: true, waveform: "triangle", rate: 0.22, depth: 0.22 } }, {
+      attack: 0.03, decay: 0.45, sustain: 0.2, release: 0.35,
+    }, { enabled: true, amount: 0.7, decay: 0.4, accent: 0.35, slide: 0.05 })),
+];
+
+export function hasPatchCable(cables, from, to) {
+  return cables.some(cable => cable.from === from && cable.to === to);
+}
+
+export function validatePatchCables(cables) {
+  if (!Array.isArray(cables) || cables.length > 32) {
+    throw new Error("Patchbay mora sadržavati najviše 32 kabela.");
+  }
+  const seen = new Set();
+  const inputCounts = new Map();
+  return cables.map(cable => {
+    if (!cable || typeof cable !== "object" || Array.isArray(cable) ||
+        Object.keys(cable).length !== 2 ||
+        typeof cable.from !== "string" || typeof cable.to !== "string") {
+      throw new Error("Nevaljan kabel u patchbayu.");
+    }
+    const key = `${cable.from}>${cable.to}`;
+    if (!allowedConnections.has(key) || seen.has(key)) {
+      throw new Error(`Nevaljana ili ponovljena veza: ${key}.`);
+    }
+    seen.add(key);
+    const destination = portById.get(cable.to);
+    const count = (inputCounts.get(cable.to) || 0) + 1;
+    if (count > (destination.type === "cv" || cable.to === "mixer.in" ? 8 : 1)) {
+      throw new Error(`Ulaz ${cable.to} već ima maksimalan broj kabela.`);
+    }
+    inputCounts.set(cable.to, count);
+    return { from: cable.from, to: cable.to };
+  });
+}
+
+export function hasModularAudioPath(cables, source = "all") {
+  const routes = new Map();
+  for (const { from, to } of cables) {
+    const source = portById.get(from);
+    if (source.type !== "audio") continue;
+    if (!routes.has(from)) routes.set(from, []);
+    routes.get(from).push(to);
+  }
+  const vcoSources = ["vco.out", "sub.out", "noise.out"];
+  const moleculeSources = ["molecule.out",
+    "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"];
+  const pending = source === "vco" ? vcoSources :
+    source === "molecule" ? moleculeSources :
+      [...vcoSources, ...moleculeSources];
+  const visited = new Set();
+  while (pending.length) {
+    const current = pending.pop();
+    if (current === "output.in") return true;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    pending.push(...(routes.get(current) || []));
+    if (throughModules[current]) pending.push(throughModules[current]);
+  }
+  return false;
+}

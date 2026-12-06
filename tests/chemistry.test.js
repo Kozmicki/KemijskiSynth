@@ -5,7 +5,8 @@ import { atomVoices, parseFormula } from "../src/chemistry/formulas.js";
 import { irFrequency } from "../src/audio/irSounds.js";
 import { initialAudioSettings } from "../src/audio/audioEngine.js";
 import { validateProject } from "../src/chemistry/projects.js";
-import { melodyDuration, melodySequence } from "../src/audio/melody.js";
+import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } from "../src/audio/melody.js";
+import { hasModularAudioPath, initialPatchCables, patchPresets, validatePatchCables } from "../src/audio/patchbay.js";
 
 test("svih 118 elemenata i H = C4 prema zadanoj formuli", () => {
   assert.equal(elements.length, 118);
@@ -54,10 +55,96 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   assert.throws(() => validateProject({ ...project, spectrumId: "nist:../aceton.jdx" }));
   assert.throws(() => validateProject({ ...project, audio: { ...project.audio, master: 4 } }));
   const { mode, acid, ...oldAudio } = project.audio;
+  delete oldAudio.patchbay;
   const migrated = validateProject({ ...project, audio: oldAudio });
   assert.equal(migrated.audio.mode, "spectrum");
   assert.deepEqual(migrated.audio.acid, initialAudioSettings.acid);
+  assert.deepEqual(migrated.audio.patchbay, initialAudioSettings.patchbay);
+  const oldPatchbayProject = structuredClone(project);
+  delete oldPatchbayProject.audio.patchbay.source;
+  assert.equal(validateProject(oldPatchbayProject).audio.patchbay.source, "vco");
+  const bothSourceProject = structuredClone(project);
+  bothSourceProject.audio.patchbay.source = "both";
+  assert.equal(validateProject(bothSourceProject).audio.patchbay.source, "both");
+  const partialModuleSettings = structuredClone(project);
+  partialModuleSettings.audio.synth.vco = { octave: 1 };
+  partialModuleSettings.audio.synth.vca = {};
+  delete partialModuleSettings.audio.synth.lfo.depth;
+  const upgradedModules = validateProject(partialModuleSettings).audio.synth;
+  assert.deepEqual(upgradedModules.vco, { ...initialAudioSettings.synth.vco, octave: 1 });
+  assert.deepEqual(upgradedModules.vca, initialAudioSettings.synth.vca);
+  assert.equal(upgradedModules.lfo.depth, initialAudioSettings.synth.lfo.depth);
+  const invalidOctave = structuredClone(project);
+  invalidOctave.audio.synth.vco.octave = 1.5;
+  assert.throws(() => validateProject(invalidOctave), /synth\.vco\.octave/);
+  const invalidPatchSource = structuredClone(project);
+  invalidPatchSource.audio.patchbay.source = "invalid";
+  assert.throws(() => validateProject(invalidPatchSource), /patchbay\.source/);
   assert.throws(() => validateProject({ ...project, audio: { ...oldAudio, acid: {} } }));
+  const legacyAudio = structuredClone(project.audio);
+  delete legacyAudio.mode;
+  delete legacyAudio.acid;
+  delete legacyAudio.synth;
+  delete legacyAudio.eq;
+  delete legacyAudio.sequencer;
+  delete legacyAudio.patchbay;
+  delete legacyAudio.filter.slope;
+  const upgraded = validateProject({ ...project, audio: legacyAudio });
+  assert.equal(upgraded.audio.filter.slope, -12);
+  assert.deepEqual(upgraded.audio.eq, initialAudioSettings.eq);
+  assert.deepEqual(upgraded.audio.sequencer, initialAudioSettings.sequencer);
+  assert.deepEqual(upgraded.audio.synth, initialAudioSettings.synth);
+  const sequencerProject = structuredClone(project);
+  sequencerProject.audio.mode = "sequencer";
+  sequencerProject.audio.waveform = "pulse";
+  assert.equal(validateProject(sequencerProject).audio.mode, "sequencer");
+  sequencerProject.audio.sequencer.steps[0].note = 25;
+  assert.throws(() => validateProject(sequencerProject), /sequencer\.steps/);
+});
+
+test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
+  const cables = validatePatchCables(structuredClone(initialPatchCables));
+  assert.ok(hasModularAudioPath(cables));
+  assert.throws(() => validatePatchCables([...cables, { from: "seq.gate", to: "vco.pitch" }]), /Nevaljana/);
+  assert.throws(() => validatePatchCables([...cables, cables[0]]), /ponovljena/);
+  assert.equal(hasModularAudioPath(cables.filter(cable => cable.to !== "vca.in")), false);
+  assert.ok(patchPresets.every(preset => hasModularAudioPath(validatePatchCables(preset.cables))));
+  assert.equal(patchPresets.find(preset => preset.id === "molecule-filter").source, "molecule");
+  assert.equal(patchPresets.find(preset => preset.id === "molecule-both").source, "both");
+  assert.ok(patchPresets.length >= 12);
+  for (const preset of patchPresets) {
+    const { filter, synth, acid, ...settings } = preset.settings;
+    const audio = {
+      ...structuredClone(initialAudioSettings), ...settings,
+      filter: { ...initialAudioSettings.filter, ...filter },
+      synth: { ...initialAudioSettings.synth, ...synth,
+        lfo: { ...initialAudioSettings.synth.lfo, ...synth.lfo } },
+      ...(acid ? { acid: { ...initialAudioSettings.acid, ...acid } } : {}),
+      patchbay: { source: preset.source, cables: preset.cables },
+    };
+    assert.doesNotThrow(() => validateProject({
+      version: 1, formula: "H2O", spectrumId: null, audio,
+    }), preset.id);
+  }
+  assert.deepEqual(validateProject({
+    version: 1, formula: "H2O", spectrumId: null,
+    audio: { ...structuredClone(initialAudioSettings), mode: "modular" },
+  }).audio.patchbay.cables, initialPatchCables);
+});
+
+test("sekvencer patterni spremaju note, pauze, accent i slide", () => {
+  assert.ok(sequencerPatterns.length >= 12);
+  assert.equal(new Set(sequencerPatterns.map(pattern => pattern.id)).size, sequencerPatterns.length);
+  assert.ok(sequencerPatterns.some(pattern => pattern.length === 24));
+  assert.ok(sequencerPatterns.some(pattern => pattern.length === 32));
+  assert.ok(sequencerPatterns.every(pattern => pattern.steps.length === 32 &&
+    pattern.steps.every(step => Number.isInteger(step.note) && step.note >= 0 && step.note <= 24)));
+  const acid = sequencerPatterns.find(pattern => pattern.id === "acid");
+  assert.equal(acid.length, 16);
+  assert.deepEqual(acid.steps, initialAudioSettings.sequencer.steps);
+  const pulse = sequencerPatterns.find(pattern => pattern.id === "pulse");
+  assert.equal(pulse.length, 16);
+  assert.deepEqual(pulse.steps.slice(0, 5).map(step => step.enabled), [true, false, false, false, true]);
 });
 
 test("melodija svira pojedine atome ili izmjerene vrhove i izvoz traje jedan krug", () => {
@@ -75,4 +162,23 @@ test("melodija svira pojedine atome ili izmjerene vrhove i izvoz traje jedan kru
   assert.equal(melodySequence({ H: 2, O: 1 }, { peaks: [{ wavenumber: 1000, strength: 1 }] }, settings).layer, "atoms");
   assert.throws(() => melodyDuration(atoms, 0), /BPM/);
   assert.throws(() => melodyDuration({ notes: [] }, 120), /melodiju/);
+});
+
+test("32-step sekvencer čuva pauze, accent, slide i trajanje obrasca", () => {
+  const settings = structuredClone(initialAudioSettings);
+  settings.sequencer.length = 32;
+  settings.sequencer.steps[0] = { enabled: true, note: 12, accent: true, slide: false };
+  settings.sequencer.steps[1] = { enabled: false, note: 7, accent: false, slide: true };
+  const sequence = sequencerSequence(settings.sequencer);
+  assert.equal(sequence.kind, "sequencer");
+  assert.equal(sequence.notes.length, 32);
+  assert.deepEqual(sequence.notes[0], {
+    frequency: 130.8127826502993, note: "C3", kind: "step", step: 0,
+    enabled: true, accent: true, slide: false, strength: 1,
+  });
+  assert.equal(sequence.notes[1].enabled, false);
+  assert.equal(sequence.notes[1].note, "G2");
+  assert.equal(melodyDuration(sequence, 120), 8);
+  sequence.notes.forEach(note => { note.enabled = false; });
+  assert.throws(() => melodyDuration(sequence, 120), /korak sekvencera/);
 });
