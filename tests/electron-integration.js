@@ -265,7 +265,7 @@ try {
   await octaveKnob.focus();
   await octaveKnob.press("ArrowRight");
   await page.getByText("+1 oct", { exact: true }).waitFor();
-  await octaveKnob.press("ArrowLeft");
+  await octaveKnob.dblclick();
   await page.getByText("0 oct", { exact: true }).waitFor();
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Korak \d+ · /).waitFor({ timeout: 10000 });
