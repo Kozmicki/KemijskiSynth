@@ -133,7 +133,7 @@ export default function Patchbay({ audio, onAudio }) {
             d={cablePath(positions[dragging], pointer)} stroke={cableColors[portById.get(dragging).type]} />}
         </svg>
         <div className="patch-module-grid">
-          {modules.map(([name, ids]) => <section className="patch-module" key={name}>
+          {modules.map(([name, ids]) => <section className={`patch-module patch-module-${name.toLowerCase()}`} key={name}>
             <h3>{name}</h3>
             {ids.map(id => {
               const port = portById.get(id);

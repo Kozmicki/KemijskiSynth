@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import { sequencerPatterns } from "../audio/melody.js";
+import Knob from "./Knob.js";
 import Patchbay from "./Patchbay.js";
 
 const layerTitles = { atoms: ["Atomski sloj", "ELEMENTI"], peaks: ["IR vrhovi", "DETALJI SPEKTRA"], background: ["Pozadinski IR", "36 PODRUČJA"] };
@@ -9,44 +10,6 @@ const sequencerNotes = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯",
 function sequencerNoteName(note) {
   const midi = 36 + note;
   return `${sequencerNotes[midi % 12]}${Math.floor(midi / 12) - 1}`;
-}
-
-function Slider({ label, value, min, max, step = 0.01, unit = "", onChange }) {
-  return <label className="slider-control"><span>{label}<b>{Number(value).toFixed(step >= 1 ? 0 : step >= 0.1 ? 1 : 2)}{unit}</b></span>
-    <input type="range" min={min} max={max} step={step} value={value}
-      onChange={event => onChange(Number(event.target.value))} /></label>;
-}
-
-function Knob({ label, value, min, max, step = 0.01, unit = "", digits = 2,
-  defaultValue = value, logarithmic = false, format, onChange }) {
-  const toPosition = number => logarithmic
-    ? Math.log(number / min) / Math.log(max / min)
-    : (number - min) / (max - min);
-  const fromPosition = position => logarithmic
-    ? min * (max / min) ** position
-    : min + (max - min) * position;
-  const position = Math.max(0, Math.min(1, toPosition(value)));
-  const keyboardTarget = value + step <= max ? value + step : value - step;
-  const inputStep = Math.max(1, Math.round(Math.abs(toPosition(keyboardTarget) - position) * 1000));
-  const precision = `${step}`.split(".")[1]?.length || 0;
-  const change = event => {
-    const raw = fromPosition(Number(event.target.value) / 1000);
-    onChange(Number((min + Math.round((raw - min) / step) * step).toFixed(precision)));
-  };
-  const reset = event => {
-    event.preventDefault();
-    onChange(defaultValue);
-  };
-  return <label className="knob-control">
-    <span>{label}</span>
-    <div className="knob-body" title="Dvoklik za zadanu vrijednost"
-      onDoubleClick={reset} style={{ "--knob-angle": `${-135 + position * 270}deg` }}>
-      <input className="knob-input" aria-label={label} type="range" min="0" max="1000" step={inputStep}
-        value={Math.round(position * 1000)} onChange={change} />
-      <span className="knob-dial"><i /></span>
-    </div>
-    <output>{format ? format(value) : `${Number(value).toFixed(digits)}${unit}`}</output>
-  </label>;
 }
 
 export default function Synthesizer({ audio, onAudio, spectrum, counts, currentNote }) {
@@ -63,6 +26,8 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
     synth: { ...audio.synth, vca: { ...audio.synth.vca, [key]: value } } });
   const setLfo = (key, value) => onAudio({ ...audio,
     synth: { ...audio.synth, lfo: { ...audio.synth.lfo, [key]: value } } });
+  const setFilterEnvelope = (key, value) => onAudio({ ...audio,
+    synth: { ...audio.synth, filterEnvelope: { ...audio.synth.filterEnvelope, [key]: value } } });
   const setEq = (key, value) => onAudio({ ...audio, eq: { ...audio.eq, [key]: value } });
   const setStep = (index, key, value) => onAudio({ ...audio,
     sequencer: { ...audio.sequencer, steps: audio.sequencer.steps.map((step, stepIndex) =>
@@ -194,11 +159,44 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <label><input type="checkbox" checked={layer.enabled} onChange={e => setLayer(name, "enabled", e.target.checked)} /> Uključen</label>
             <label><input type="checkbox" checked={layer.solo} onChange={e => setLayer(name, "solo", e.target.checked)} /> Solo</label>
           </div>
-          <Slider label="Glasnoća" value={layer.volume} min={0} max={1} onChange={v => setLayer(name, "volume", v)} />
-          <Slider label="Panorama" value={layer.pan} min={-1} max={1} onChange={v => setLayer(name, "pan", v)} />
+          <div className="knob-grid">
+            <Knob label={`${title} glasnoća`} value={layer.volume}
+              defaultValue={initialAudioSettings.layers[name].volume} min={0} max={1} step={0.01}
+              format={v => `${Math.round(v * 100)}%`} onChange={v => setLayer(name, "volume", v)} />
+            <Knob label={`${title} panorama`} value={layer.pan}
+              defaultValue={initialAudioSettings.layers[name].pan} min={-1} max={1} step={0.01}
+              format={v => v === 0 ? "Center" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "L" : "R"}`}
+              onChange={v => setLayer(name, "pan", v)} />
+          </div>
         </div>;
       })}</div>
     </section>
+    <div className="synth-voice-grid">
+    <div className="synth-envelope-stack">
+    {audio.mode !== "modular" && <section className="card">
+      <div className="card-heading"><div><p className="eyebrow">MODULACIJA FILTERA</p><h2>VCF ADSR</h2></div>
+        <label className="toggle-title"><input type="checkbox" aria-label="VCF envelope uključena"
+          checked={audio.synth.filterEnvelope.enabled}
+          onChange={event => setFilterEnvelope("enabled", event.target.checked)} /> Uključen</label></div>
+      <div className="knob-grid">
+        <Knob label="Amount" value={audio.synth.filterEnvelope.amount}
+          defaultValue={initialAudioSettings.synth.filterEnvelope.amount} min={0} max={1} step={0.01}
+          format={v => `${Math.round(v * 100)}%`} onChange={v => setFilterEnvelope("amount", v)} />
+        <Knob label="Attack" value={audio.synth.filterEnvelope.attack}
+          defaultValue={initialAudioSettings.synth.filterEnvelope.attack} min={0.01} max={3} step={0.01} unit=" s"
+          logarithmic digits={2} onChange={v => setFilterEnvelope("attack", v)} />
+        <Knob label="Decay" value={audio.synth.filterEnvelope.decay}
+          defaultValue={initialAudioSettings.synth.filterEnvelope.decay} min={0.01} max={3} step={0.01} unit=" s"
+          logarithmic digits={2} onChange={v => setFilterEnvelope("decay", v)} />
+        <Knob label="Sustain" value={audio.synth.filterEnvelope.sustain}
+          defaultValue={initialAudioSettings.synth.filterEnvelope.sustain} min={0} max={1} step={0.01}
+          format={v => `${Math.round(v * 100)}%`} onChange={v => setFilterEnvelope("sustain", v)} />
+        <Knob label="Release" value={audio.synth.filterEnvelope.release}
+          defaultValue={initialAudioSettings.synth.filterEnvelope.release} min={0.01} max={3} step={0.01} unit=" s"
+          logarithmic digits={2} onChange={v => setFilterEnvelope("release", v)} />
+      </div>
+      <p className="hint">VCF omotnica oblikuje cutoff po svakom tonu. Uključi filter da bi se čula modulacija.</p>
+    </section>}
     <section className="card">
       <div className="card-heading"><div><p className="eyebrow">OMOTNICA POJAČALA</p><h2>ADSR</h2></div>
         <span className="pill">Attack · Decay · Sustain · Release</span></div>
@@ -214,6 +212,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       </div>
       <p className="hint">Omotnica se aktivira pri pokretanju sloja. STOP i pauza brzo gase sve glasove; release se koristi pri WAV izvozu.</p>
     </section>
+    </div>
     <section className="card">
       <div className="card-heading"><div><p className="eyebrow">OSCILATOR I MODULACIJA</p><h2>VCO · LFO</h2></div>
         <span className="pill">Kontrole uživo</span></div>
@@ -238,6 +237,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
               format={v => `${Math.round(v * 100)}%`} onChange={v => setVco("level", v)} />
             <Knob label="Pulse width" value={audio.synth.pulseWidth} defaultValue={initialAudioSettings.synth.pulseWidth} min={0.05} max={0.95} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("pulseWidth", v)} />
+            <Knob label="Portamento" value={audio.synth.portamento} defaultValue={initialAudioSettings.synth.portamento}
+              min={0} max={0.5} step={0.01} format={v => v === 0 ? "Off" : `${v.toFixed(2)} s`}
+              onChange={v => setSynth("portamento", v)} />
             <Knob label="Sub level" value={audio.synth.subLevel} defaultValue={initialAudioSettings.synth.subLevel} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("subLevel", v)} />
             <Knob label="Noise mix" value={audio.synth.noiseLevel} defaultValue={initialAudioSettings.synth.noiseLevel} min={0} max={1} step={0.01}
@@ -276,6 +278,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       <p className="hint">Dvoklik na bilo koji potenciometar vraća ga na tvorničku vrijednost.</p>
       <p className="hint">VCO kontrolira transpoziciju, ugađanje, valni oblik i razinu. U ostalim načinima LFO odredište biraš ovdje; u modularnom načinu cilj određuje CV kabel.</p>
     </section>
+    </div>
     <section className="card">
       <div className="card-heading"><div><p className="eyebrow">OBRADA ZVUKA</p><h2>Filter i efekti</h2></div>
         <span className="pill">Svi slojevi</span></div>
@@ -295,9 +298,12 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           <Knob label="Filter decay" value={audio.acid.decay} defaultValue={initialAudioSettings.acid.decay} min={0.03} max={2} step={0.01}
             logarithmic unit=" s" onChange={v => setAcid("decay", v)} />
         </div>
-        <div className="slider-grid">
-          <Slider label="Accent" value={audio.acid.accent} min={0} max={1} onChange={v => setAcid("accent", v)} />
-          <Slider label="Slide" value={audio.acid.slide} min={0} max={0.3} unit=" s" onChange={v => setAcid("slide", v)} />
+        <div className="knob-grid">
+          <Knob label="Accent" value={audio.acid.accent} defaultValue={initialAudioSettings.acid.accent}
+            min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+            onChange={v => setAcid("accent", v)} />
+          <Knob label="Slide" value={audio.acid.slide} defaultValue={initialAudioSettings.acid.slide}
+            min={0} max={0.3} step={0.01} unit=" s" onChange={v => setAcid("slide", v)} />
         </div>
         <p className="hint">Omotnica, accent i slide pokreću se sa svakim tonom melodije; uključite filter. Acid preset postavlja rezonantni low-pass, pilu i distortion.</p>
       </div>
@@ -333,36 +339,80 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         </div>
         <div className="fx-card">
           <strong>Tro-pojasni EQ</strong>
-          <Slider label="Niski" value={audio.eq.low} min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("low", v)} />
-          <Slider label="Srednji" value={audio.eq.mid} min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("mid", v)} />
-          <Slider label="Visoki" value={audio.eq.high} min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("high", v)} />
-          <Slider label="Niski prijelaz" value={audio.eq.lowFrequency} min={40} max={950} step={10} unit=" Hz" onChange={v => setEq("lowFrequency", v)} />
-          <Slider label="Visoki prijelaz" value={audio.eq.highFrequency} min={1000} max={12000} step={50} unit=" Hz" onChange={v => setEq("highFrequency", v)} />
+          <div className="knob-grid">
+            <Knob label="Niski" value={audio.eq.low} defaultValue={initialAudioSettings.eq.low}
+              min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("low", v)} />
+            <Knob label="Srednji" value={audio.eq.mid} defaultValue={initialAudioSettings.eq.mid}
+              min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("mid", v)} />
+            <Knob label="Visoki" value={audio.eq.high} defaultValue={initialAudioSettings.eq.high}
+              min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("high", v)} />
+            <Knob label="Niski prijelaz" value={audio.eq.lowFrequency} defaultValue={initialAudioSettings.eq.lowFrequency}
+              min={40} max={950} step={10} unit=" Hz" logarithmic digits={0} onChange={v => setEq("lowFrequency", v)} />
+            <Knob label="Visoki prijelaz" value={audio.eq.highFrequency} defaultValue={initialAudioSettings.eq.highFrequency}
+              min={1000} max={12000} step={50} unit=" Hz" logarithmic digits={0} onChange={v => setEq("highFrequency", v)} />
+          </div>
         </div>
         {["distortion", "chorus", "phaser", "delay", "reverb", "gate"].map(name => {
           const fx = audio.fx[name];
           const labels = { distortion: "Distortion", chorus: "Chorus", phaser: "Phaser", delay: "Delay", reverb: "Reverb", gate: "Trance gate" };
           return <div className="fx-card" key={name}>
             <label className="toggle-title"><input type="checkbox" checked={fx.enabled} onChange={e => setFx(name, "enabled", e.target.checked)} /> {labels[name]}</label>
-            {name === "distortion" && <Slider label="Drive" value={fx.amount} min={0} max={1} onChange={v => setFx(name, "amount", v)} />}
-            {(name === "chorus" || name === "phaser") && <Slider label="Rate" value={fx.rate} min={0.1} max={8} step={0.1} unit=" Hz" onChange={v => setFx(name, "rate", v)} />}
-            {name === "chorus" && <Slider label="Depth" value={fx.depth} min={0} max={1} onChange={v => setFx(name, "depth", v)} />}
+            {name === "distortion" && <div className="knob-grid">
+              <Knob label="Drive" value={fx.amount} defaultValue={initialAudioSettings.fx.distortion.amount}
+                min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                onChange={v => setFx(name, "amount", v)} />
+              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.distortion.mix}
+                min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                onChange={v => setFx(name, "mix", v)} />
+            </div>}
+            {(name === "chorus" || name === "phaser") && <div className="knob-grid">
+              <Knob label="Rate" value={fx.rate} defaultValue={initialAudioSettings.fx[name].rate}
+                min={0.1} max={8} step={0.1} unit=" Hz" logarithmic
+                onChange={v => setFx(name, "rate", v)} />
+              {"depth" in fx && <Knob label="Depth" value={fx.depth}
+                defaultValue={initialAudioSettings.fx.chorus.depth} min={0} max={1} step={0.01}
+                format={v => `${Math.round(v * 100)}%`} onChange={v => setFx(name, "depth", v)} />}
+              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx[name].mix}
+                min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                onChange={v => setFx(name, "mix", v)} />
+            </div>}
             {name === "delay" && <>
               <label className="inline-controls"><input type="checkbox" checked={fx.sync} onChange={e => setFx(name, "sync", e.target.checked)} /> Sinkronizacija s BPM (1/8)</label>
-              <Slider label="Vrijeme" value={fx.time} min={0.05} max={1.5} unit=" s" onChange={v => setFx(name, "time", v)} />
-              <Slider label="Feedback" value={fx.feedback} min={0} max={0.85} onChange={v => setFx(name, "feedback", v)} />
+              <div className="knob-grid">
+                <Knob label="Vrijeme" value={fx.time} defaultValue={initialAudioSettings.fx.delay.time}
+                  min={0.05} max={1.5} step={0.01} unit=" s" logarithmic onChange={v => setFx(name, "time", v)} />
+                <Knob label="Feedback" value={fx.feedback} defaultValue={initialAudioSettings.fx.delay.feedback}
+                  min={0} max={0.85} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                  onChange={v => setFx(name, "feedback", v)} />
+                <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.delay.mix}
+                  min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                  onChange={v => setFx(name, "mix", v)} />
+              </div>
             </>}
-            {name === "reverb" && <Slider label="Prostor" value={fx.room} min={0} max={0.95} onChange={v => setFx(name, "room", v)} />}
+            {name === "reverb" && <div className="knob-grid">
+              <Knob label="Prostor" value={fx.room} defaultValue={initialAudioSettings.fx.reverb.room}
+                min={0} max={0.95} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                onChange={v => setFx(name, "room", v)} />
+              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.reverb.mix}
+                min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                onChange={v => setFx(name, "mix", v)} />
+            </div>}
             {name === "gate" && <>
-              <Slider label="Dubina" value={fx.depth} min={0} max={1} onChange={v => setFx(name, "depth", v)} />
+              <div className="knob-grid">
+                <Knob label="Dubina" value={fx.depth} defaultValue={initialAudioSettings.fx.gate.depth}
+                  min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+                  onChange={v => setFx(name, "depth", v)} />
+              </div>
               <label>Ritam <select value={fx.division} onChange={e => setFx(name, "division", Number(e.target.value))}>
                 <option value={1}>1/4</option><option value={2}>1/8</option><option value={4}>1/16</option></select></label>
             </>}
-            {"mix" in fx && <Slider label="Mix" value={fx.mix} min={0} max={1} onChange={v => setFx(name, "mix", v)} />}
           </div>;
         })}
       </div>
-      <div className="tempo-control"><Slider label="Tempo melodije i efekata" value={audio.bpm} min={0} max={300} step={1} unit=" BPM" onChange={v => set("bpm", v)} /></div>
+      <div className="tempo-control">
+        <Knob label="Tempo melodije i efekata" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
+          min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
+      </div>
       <p className="hint">0 BPM zaustavlja korake melodije; povećajte BPM za nastavak.</p>
       <p className="hint">Promjene djeluju uživo i uključene su u WAV izvoz. Gate je ritmička modulacija glasnoće.</p>
     </section>

@@ -121,6 +121,11 @@ function register(channel, handler) {
 }
 
 function registerHandlers() {
+  register("window:fullscreen:get", () => window.isFullScreen());
+  register("window:fullscreen:toggle", () => {
+    window.setFullScreen(!window.isFullScreen());
+    return window.isFullScreen();
+  });
   register("spectra:list", listSpectra);
   register("spectra:analyze", async id => {
     const item = (await listSpectra()).find(entry => entry.id === id);
@@ -217,6 +222,9 @@ app.whenReady().then(() => {
         nodeIntegration: false, sandbox: true,
       },
     });
+    const reportFullscreen = () => window.webContents.send("window:fullscreen:changed", window.isFullScreen());
+    window.on("enter-full-screen", reportFullscreen);
+    window.on("leave-full-screen", reportFullscreen);
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", event => event.preventDefault());
     if (process.env.NODE_ENV === "development") window.loadURL("http://127.0.0.1:5173");

@@ -26,6 +26,7 @@ export default function App() {
   const [spectrum, setSpectrum] = useState(null);
   const [audio, setAudio] = useState(() => structuredClone(initialAudioSettings));
   const [playback, setPlayback] = useState("stopped");
+  const [fullscreen, setFullscreen] = useState(false);
   const [currentNote, setCurrentNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingSpectrum, setLoadingSpectrum] = useState(false);
@@ -36,10 +37,15 @@ export default function App() {
   if (!engine.current) engine.current = new AudioEngine();
   const playToken = useRef(0);
   const spectrumToken = useRef(0);
+  const shortcuts = useRef({});
   const parsed = useMemo(() => {
     try { return { counts: formula.trim() ? parseFormula(formula) : {}, error: "" }; }
     catch (exception) { return { counts: {}, error: exception.message }; }
   }, [formula]);
+
+  shortcuts.current = {
+    s: saveProject, o: openProject, n: newProject, f: toggleFullscreen,
+  };
 
   function report(message) { setError(""); setStatus(message); }
   function fail(exception) { setStatus(""); setError(exception.message || String(exception)); }
@@ -69,8 +75,22 @@ export default function App() {
     if (!api) { fail(new Error("Sučelje je dostupno samo unutar Electron aplikacije.")); return; }
     api.listSpectra().then(setCatalog).catch(fail);
     api.getSettings().then(result => setPythonPath(result.pythonPath)).catch(fail);
+    api.isFullscreen().then(setFullscreen).catch(fail);
+    const unsubscribeFullscreen = api.onFullscreenChange(setFullscreen);
     const activeEngine = engine.current;
-    return () => activeEngine.stop();
+    return () => { activeEngine.stop(); unsubscribeFullscreen(); };
+  }, []);
+
+  useEffect(() => {
+    const onShortcut = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
+      const command = event.key.toLowerCase();
+      if (!["s", "o", "n", "f"].includes(command)) return;
+      event.preventDefault();
+      shortcuts.current[command]();
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
   useEffect(() => {
@@ -203,6 +223,13 @@ export default function App() {
     } catch (exception) { fail(exception); }
   }
 
+  async function toggleFullscreen() {
+    try {
+      if (!api) throw new Error("Fullscreen je dostupan samo unutar Electron aplikacije.");
+      setFullscreen(await api.toggleFullscreen());
+    } catch (exception) { fail(exception); }
+  }
+
   const editor = <MoleculeEditor formula={formula} counts={parsed.counts} formulaError={parsed.error}
     onFormula={changeFormula} onChangeCount={changeCount} onOpenElements={() => setPage("elements")} />;
   const info = <MoleculeInfo spectrum={spectrum} counts={parsed.counts} />;
@@ -211,7 +238,8 @@ export default function App() {
   return <div className="app-shell">
     <Sidebar page={page} onSelect={setPage} />
     <main className="workspace">
-      <Header title={titles[page]} status={status} error={error} onNew={newProject} onOpen={openProject} onSave={saveProject} />
+      <Header title={titles[page]} status={status} error={error} fullscreen={fullscreen}
+        onNew={newProject} onOpen={openProject} onSave={saveProject} onToggleFullscreen={toggleFullscreen} />
       <div className="content">
         {page === "studio" && <>
           <div className="studio-intro"><div><p className="eyebrow">ZNANOST SUSREĆE ZVUK</p>

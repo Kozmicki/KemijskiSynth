@@ -1,3 +1,6 @@
+import { initialAudioSettings } from "../audio/audioEngine.js";
+import Knob from "./Knob.js";
+
 export default function AudioControls({ state, busy, audio, onPlay, onPause, onStop, onAudio, onExport }) {
   return <footer className="transport">
     <div className="transport-status"><span className={`status-dot ${state === "playing" ? "playing" : ""}`} />
@@ -12,8 +15,11 @@ export default function AudioControls({ state, busy, audio, onPlay, onPause, onS
       <button className={audio.muted ? "active-button" : ""} onClick={() => onAudio({ ...audio, muted: !audio.muted })}>
         {audio.muted ? "Uključi zvuk" : "Mute"}
       </button>
-      <label>MASTER <input aria-label="Master Volume" type="range" min="0" max="1" step="0.01" value={audio.master}
-        onChange={e => onAudio({ ...audio, master: Number(e.target.value) })} /></label>
+      <div className="master-control"><span>MASTER</span>
+        <Knob compact label="Master Volume" value={audio.master} defaultValue={initialAudioSettings.master}
+          min={0} max={1} step={0.01} onChange={value => onAudio({ ...audio, master: value })} />
+        <output>{Math.round(audio.master * 100)}%</output>
+      </div>
     </div>
     <button className="export-button" onClick={onExport} disabled={busy}>↓ Izvezi WAV</button>
   </footer>;

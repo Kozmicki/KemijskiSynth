@@ -121,6 +121,27 @@ try {
     const bassWav = await engine.exportWav({}, null, bass);
     results.bassWav = { header: String.fromCharCode(...bassWav.slice(0, 4)),
       nonzero: bassWav.slice(44).some(value => value !== 0) };
+    const glide = structuredClone(initialAudioSettings);
+    glide.mode = "sequencer";
+    glide.bpm = 120;
+    glide.sequencer.length = 8;
+    glide.sequencer.steps = glide.sequencer.steps.map((step, index) =>
+      ({ ...step, enabled: index < 8, slide: false }));
+    const straightWav = await engine.exportWav({}, null, glide);
+    glide.synth.portamento = 0.2;
+    const portamentoWav = await engine.exportWav({}, null, glide);
+    results.portamentoChangesAudio =
+      straightWav.slice(44).some((value, index) => value !== portamentoWav[index + 44]);
+    const filtered = structuredClone(glide);
+    filtered.synth.portamento = 0;
+    filtered.filter = { enabled: true, type: "lowpass", cutoff: 600, q: 2, slope: -24 };
+    filtered.synth.filterEnvelope = { enabled: true, amount: 1, attack: 0.01,
+      decay: 0.12, sustain: 0.1, release: 0.12 };
+    const filterEnvelopeWav = await engine.exportWav({}, null, filtered);
+    filtered.synth.filterEnvelope.enabled = false;
+    const staticFilterWav = await engine.exportWav({}, null, filtered);
+    results.filterEnvelopeChangesAudio =
+      filterEnvelopeWav.slice(44).some((value, index) => value !== staticFilterWav[index + 44]);
     const modular = structuredClone(initialAudioSettings);
     modular.mode = "modular";
     modular.bpm = 300;
@@ -226,6 +247,8 @@ try {
   assert.ok(results.acidDifferent);
   assert.equal(results.bassWav.header, "RIFF");
   assert.ok(results.bassWav.nonzero);
+  assert.ok(results.portamentoChangesAudio);
+  assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
   assert.ok(results.vcoTuneChangesAudio);
@@ -251,6 +274,18 @@ try {
     });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.project] });
   }, { project: projectPath, wav: wavPath });
+  await page.keyboard.press("Control+s");
+  await page.getByText("Projekt je spremljen.").waitFor();
+  await page.keyboard.press("Control+n");
+  await page.getByText("Novi projekt.").waitFor();
+  await page.keyboard.press("Control+o");
+  await page.getByText("Učitan spektar: Aceton.").waitFor();
+  await page.keyboard.press("Control+f");
+  await page.getByRole("button", { name: /Izađi iz punog zaslona/ }).waitFor();
+  await page.waitForFunction(() => window.kemijski.isFullscreen());
+  await page.getByRole("button", { name: /Izađi iz punog zaslona/ }).click();
+  await page.getByRole("button", { name: /Puni zaslon/ }).waitFor();
+  await page.waitForFunction(() => window.kemijski.isFullscreen().then(value => !value));
   await page.getByRole("button", { name: "Spremi projekt" }).click();
   await page.getByText("Projekt je spremljen.").waitFor();
   const project = JSON.parse(await readFile(projectPath, "utf8"));
@@ -267,6 +302,26 @@ try {
   await page.getByText("+1 oct", { exact: true }).waitFor();
   await octaveKnob.dblclick();
   await page.getByText("0 oct", { exact: true }).waitFor();
+  const portamentoKnob = page.getByLabel("Portamento");
+  await portamentoKnob.focus();
+  await portamentoKnob.press("ArrowRight");
+  assert.equal(await portamentoKnob.inputValue(), "20");
+  await portamentoKnob.dblclick();
+  assert.equal(await portamentoKnob.inputValue(), "0");
+  await page.getByLabel("VCF envelope uključena").check();
+  assert.equal(await page.getByLabel("VCF envelope uključena").isChecked(), true);
+  const layerVolumeKnob = page.getByLabel("Atomski sloj glasnoća");
+  await layerVolumeKnob.focus();
+  await layerVolumeKnob.press("ArrowRight");
+  assert.equal(await layerVolumeKnob.inputValue(), "710");
+  await layerVolumeKnob.dblclick();
+  assert.equal(await layerVolumeKnob.inputValue(), "700");
+  const masterKnob = page.getByLabel("Master Volume");
+  await masterKnob.focus();
+  await masterKnob.press("ArrowRight");
+  assert.equal(await masterKnob.inputValue(), "760");
+  await masterKnob.dblclick();
+  assert.equal(await masterKnob.inputValue(), "750");
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Korak \d+ · /).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
@@ -278,6 +333,9 @@ try {
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
   await page.getByLabel("Način sviranja").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  const patchbayBorderColors = await page.locator(".patch-module")
+    .evaluateAll(modules => modules.map(module => getComputedStyle(module).borderTopColor));
+  assert.ok(new Set(patchbayBorderColors).size >= 3, patchbayBorderColors.join(", "));
   const lfoJack = page.getByLabel("LFO CV out");
   const cutoffJack = page.getByLabel("VCF Cutoff CV input");
   await lfoJack.scrollIntoViewIfNeeded();

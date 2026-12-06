@@ -10,4 +10,11 @@ contextBridge.exposeInMainWorld("kemijski", {
   getSettings: () => ipcRenderer.invoke("settings:get"),
   selectPython: () => ipcRenderer.invoke("settings:python"),
   resetPython: () => ipcRenderer.invoke("settings:default-python"),
+  isFullscreen: () => ipcRenderer.invoke("window:fullscreen:get"),
+  toggleFullscreen: () => ipcRenderer.invoke("window:fullscreen:toggle"),
+  onFullscreenChange: callback => {
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on("window:fullscreen:changed", listener);
+    return () => ipcRenderer.removeListener("window:fullscreen:changed", listener);
+  },
 });

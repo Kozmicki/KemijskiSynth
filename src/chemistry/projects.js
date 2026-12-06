@@ -8,6 +8,9 @@ const ranges = {
   "acid.decay": [0.03, 2], "acid.slide": [0, 0.3],
   "filter.cutoff": [40, 18000], "filter.q": [0.1, 20], "filter.slope": [-48, -12],
   "synth.pulseWidth": [0.05, 0.95], "synth.subLevel": [0, 1], "synth.noiseLevel": [0, 1],
+  "synth.portamento": [0, 0.5], "synth.filterEnvelope.amount": [0, 1],
+  "synth.filterEnvelope.attack": [0.01, 3], "synth.filterEnvelope.decay": [0.01, 3],
+  "synth.filterEnvelope.sustain": [0, 1], "synth.filterEnvelope.release": [0.01, 3],
   "synth.vco.level": [0, 1], "synth.vco.octave": [-3, 3],
   "synth.vco.semitone": [-12, 12], "synth.vco.fine": [-100, 100],
   "synth.vca.level": [0, 1],
@@ -90,7 +93,7 @@ export function validateProject(project) {
     for (const [key, value] of Object.entries(initialAudioSettings.synth)) {
       if (!Object.hasOwn(migratedAudio.synth, key)) migratedAudio.synth[key] = structuredClone(value);
     }
-    for (const key of ["lfo", "vco", "vca"]) {
+    for (const key of ["lfo", "vco", "vca", "filterEnvelope"]) {
       if (migratedAudio.synth[key] && typeof migratedAudio.synth[key] === "object" &&
           !Array.isArray(migratedAudio.synth[key])) {
         migratedAudio.synth[key] = { ...initialAudioSettings.synth[key], ...migratedAudio.synth[key] };

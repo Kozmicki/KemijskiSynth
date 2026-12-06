@@ -14,10 +14,11 @@ export const initialAudioSettings = {
   patchbay: { source: "vco", cables: initialPatchCables },
   acid: { enabled: false, amount: 0.65, decay: 0.2, accent: 0.35, slide: 0.04 },
   synth: {
-    pulseWidth: 0.5, subLevel: 0, noiseLevel: 0, noiseType: "white",
+    pulseWidth: 0.5, subLevel: 0, noiseLevel: 0, noiseType: "white", portamento: 0,
     vco: { level: 1, octave: 0, semitone: 0, fine: 0 },
     vca: { level: 1 },
     lfo: { enabled: false, waveform: "sine", rate: 0.5, depth: 0, target: "filter" },
+    filterEnvelope: { enabled: false, amount: 0.45, attack: 0.01, decay: 0.25, sustain: 0, release: 0.12 },
   },
   eq: { low: 0, mid: 0, high: 0, lowFrequency: 250, highFrequency: 2500 },
   sequencer: {
@@ -129,6 +130,13 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
   }));
   const filterEnvelopeGain = keep(new Tone.Gain(settings.acid.amount * (18000 - settings.filter.cutoff)));
   filterEnvelope.chain(filterEnvelopeGain, filter.frequency);
+  const vcfEnvelope = keep(new Tone.Envelope({
+    attack: settings.synth.filterEnvelope.attack, decay: settings.synth.filterEnvelope.decay,
+    sustain: settings.synth.filterEnvelope.sustain, release: settings.synth.filterEnvelope.release,
+  }));
+  const vcfEnvelopeGain = keep(new Tone.Gain(settings.synth.filterEnvelope.enabled
+    ? settings.synth.filterEnvelope.amount * (18000 - settings.filter.cutoff) : 0));
+  vcfEnvelope.chain(vcfEnvelopeGain, filter.frequency);
   const dry = keep(new Tone.Gain(settings.filter.enabled ? 0 : 1));
   const filtered = keep(new Tone.Gain(settings.filter.enabled ? 1 : 0));
   const eq = keep(new Tone.EQ3({ low: settings.eq.low, mid: settings.eq.mid, high: settings.eq.high,
@@ -209,9 +217,17 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
       for (const oscillator of [...mainOscillators, ...subOscillators]) lfo.connect(oscillator.detune);
     }
   }
-  const graph = { nodes, master, input, filter, filterEnvelope, filterEnvelopeGain, dry, filtered, eq, distortion, chorus, phaser,
+  const graph = { nodes, master, input, filter, filterEnvelope, filterEnvelopeGain, vcfEnvelope, vcfEnvelopeGain,
+    dry, filtered, eq, distortion, chorus, phaser,
     delay, reverb, gate, layers, mainOscillators, subOscillators, subGains, layerNoises,
     lfo, plan, sequence, settings };
+  if (!sequence && settings.filter.enabled && settings.synth.filterEnvelope.enabled) {
+    vcfEnvelope.triggerAttack(startTime);
+    if (stopTime !== null) {
+      const release = Math.min(settings.synth.filterEnvelope.release, Math.max(0.01, stopTime * 0.4));
+      vcfEnvelope.triggerRelease(stopTime - release);
+    }
+  }
   if (sequence?.notes.some(note => note.enabled !== false)) {
     const vcoSequence = sequence.kind === "sequencer";
     const pitchRatio = vcoSequence ? vcoPitchRatio(settings) : 1;
@@ -278,15 +294,20 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
       const previousFrequency = oscillator.frequency.getValueAtTime(time);
       oscillator.frequency.cancelScheduledValues(time);
       const slide = note.kind === "step" ? note.slide : current.acid.enabled && current.acid.slide > 0;
-      if (slide && index > 0) {
+      const glideTime = note.kind === "step" && note.slide ? interval * 0.5 :
+        Math.max(current.acid.enabled && note.kind !== "step" ? current.acid.slide : 0,
+          current.synth.portamento);
+      if ((slide || glideTime > 0) && index > 0) {
         oscillator.frequency.setValueAtTime(previousFrequency, time);
-        const slideTime = note.kind === "step" ? interval * 0.5 : current.acid.slide;
-        oscillator.frequency.linearRampToValueAtTime(frequency, time + Math.min(slideTime, interval * 0.5));
+        oscillator.frequency.linearRampToValueAtTime(frequency, time + Math.min(glideTime, interval * 0.8));
       } else {
         oscillator.frequency.setValueAtTime(frequency, time);
       }
       subOscillator.frequency.setValueAtTime(frequency / 2, time);
       melodyEnvelope.triggerAttackRelease(interval * 0.8, time, velocity);
+      if (current.filter.enabled && current.synth.filterEnvelope.enabled) {
+        vcfEnvelope.triggerAttackRelease(interval * 0.8, time, velocity);
+      }
       if (current.acid.enabled && current.filter.enabled) {
         filterEnvelope.triggerAttack(time, accented ? 1 : 0.65);
       }
@@ -467,8 +488,9 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       graph.currentNoteFrequency = note.frequency;
       const previousFrequency = oscillator.frequency.getValueAtTime(time);
       oscillator.frequency.cancelScheduledValues(time);
-      if (note.slide && index > 0) {
-        const slideTime = interval * 0.5;
+      const glideTime = note.slide ? interval * 0.5 : current.synth.portamento;
+      if ((note.slide || glideTime > 0) && index > 0) {
+        const slideTime = Math.min(glideTime, interval * 0.8);
         oscillator.frequency.setValueAtTime(previousFrequency, time);
         oscillator.frequency.linearRampToValueAtTime(frequency, time + slideTime);
         subOscillator.frequency.setValueAtTime(previousFrequency / 2, time);
@@ -596,6 +618,12 @@ function applySettings(graph, settings) {
   graph.filter.rolloff = settings.filter.slope;
   graph.filterEnvelope.decay = settings.acid.decay;
   graph.filterEnvelopeGain.gain.value = settings.acid.amount * (18000 - settings.filter.cutoff);
+  graph.vcfEnvelope.attack = settings.synth.filterEnvelope.attack;
+  graph.vcfEnvelope.decay = settings.synth.filterEnvelope.decay;
+  graph.vcfEnvelope.sustain = settings.synth.filterEnvelope.sustain;
+  graph.vcfEnvelope.release = settings.synth.filterEnvelope.release;
+  graph.vcfEnvelopeGain.gain.value = settings.filter.enabled && settings.synth.filterEnvelope.enabled
+    ? settings.synth.filterEnvelope.amount * (18000 - settings.filter.cutoff) : 0;
   graph.dry.gain.value = settings.filter.enabled ? 0 : 1;
   graph.filtered.gain.value = settings.filter.enabled ? 1 : 0;
   graph.eq.low.value = settings.eq.low;
