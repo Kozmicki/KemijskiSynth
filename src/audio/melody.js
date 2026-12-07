@@ -23,51 +23,51 @@ function makeSequencerPattern(id, name, notes, accents, slides, enabled = null, 
 }
 
 export const sequencerPatterns = [
-  makeSequencerPattern("acid", "Acid bass · 16 koraka",
+  makeSequencerPattern("acid", "Acid bass · 16 steps",
     [0, 0, 7, 0, 3, 0, 7, 10, 0, 0, 7, 0, 3, 0, 7, 5],
     [0, 4, 8, 12], [7, 15]),
-  makeSequencerPattern("arpeggio", "Arpeggio · 8 koraka",
+  makeSequencerPattern("arpeggio", "Arpeggio · 8 steps",
     [0, 3, 7, 12, 7, 3, 10, 7], [0, 4], [3, 7]),
-  makeSequencerPattern("pulse", "Spori pulse · 16 koraka",
+  makeSequencerPattern("pulse", "Slow pulse · 16 steps",
     [0, 0, 7, 0, 3, 0, 10, 0, 0, 0, 7, 0, 12, 0, 5, 0],
     [0, 8], [], [0, 4, 8, 12]),
-  makeSequencerPattern("four-floor", "Four on the floor · 16 koraka",
+  makeSequencerPattern("four-floor", "Four on the floor · 16 steps",
     [0, 0, 7, 0, 5, 0, 7, 0, 0, 0, 10, 0, 7, 0, 5, 0],
     [0, 4, 8, 12], [], [0, 4, 8, 12]),
-  makeSequencerPattern("offbeat", "Offbeat · 16 koraka",
+  makeSequencerPattern("offbeat", "Offbeat · 16 steps",
     [0, 0, 7, 0, 3, 0, 10, 0, 5, 0, 7, 0, 12, 0, 5, 0],
     [2, 6, 10, 14], [6, 14], [2, 6, 10, 14]),
-  makeSequencerPattern("euclidean-five", "Euclidean 5/16 · 16 koraka",
+  makeSequencerPattern("euclidean-five", "Euclidean 5/16 · 16 steps",
     [0, 3, 7, 10, 12, 10, 7, 3, 0, 3, 7, 10, 12, 10, 7, 3],
     [0, 6, 12], [9], [0, 3, 6, 9, 12]),
-  makeSequencerPattern("euclidean-seven", "Euclidean 7/16 · 16 koraka",
+  makeSequencerPattern("euclidean-seven", "Euclidean 7/16 · 16 steps",
     [0, 3, 5, 7, 10, 12, 10, 7, 5, 3, 0, 3, 5, 7, 10, 12],
     [0, 4, 8, 12], [6, 13], [0, 2, 4, 6, 9, 11, 13]),
-  makeSequencerPattern("syncopated", "Sinkopirani acid · 16 koraka",
+  makeSequencerPattern("syncopated", "Syncopated acid · 16 steps",
     [0, 0, 7, 10, 3, 0, 5, 7, 0, 10, 7, 3, 12, 0, 5, 7],
     [0, 6, 10, 14], [3, 11, 15], [0, 2, 3, 6, 8, 10, 11, 14]),
-  makeSequencerPattern("mother-32", "Mother-style · 32 koraka",
+  makeSequencerPattern("mother-32", "Mother-style · 32 steps",
     [0, 0, 7, 3, 10, 7, 5, 12, 0, 3, 7, 10, 12, 10, 7, 5],
     [0, 4, 8, 12], [3, 7, 11, 15], null, 32),
-  makeSequencerPattern("three-three-two", "3-3-2 · 24 koraka",
+  makeSequencerPattern("three-three-two", "3-3-2 · 24 steps",
     [0, 0, 7, 0, 3, 0, 10, 0], [0, 3, 6], [2, 7], null, 24),
-  makeSequencerPattern("sparse", "Rijedak groove · 16 koraka",
+  makeSequencerPattern("sparse", "Sparse groove · 16 steps",
     [0, 3, 7, 10, 12, 10, 7, 5, 3, 0, 5, 7, 10, 12, 7, 3],
     [0, 8], [5, 13], [0, 5, 8, 13]),
-  makeSequencerPattern("minor-walk", "Molski hod · 16 koraka",
+  makeSequencerPattern("minor-walk", "Minor walk · 16 steps",
     [0, 3, 5, 7, 10, 12, 10, 7, 5, 3, 0, 3, 5, 7, 10, 7],
     [0, 4, 8, 12], [7, 15]),
-  makeSequencerPattern("octave-leaps", "Oktavni skokovi · 8 koraka",
+  makeSequencerPattern("octave-leaps", "Octave leaps · 8 steps",
     [0, 12, 7, 19, 12, 7, 3, 0], [0, 4], [3, 7]),
-  makeSequencerPattern("minor-arp", "Molski arpeggio · 8 koraka",
+  makeSequencerPattern("minor-arp", "Minor arpeggio · 8 steps",
     [0, 3, 7, 10, 12, 10, 7, 3], [0, 4], [3, 7]),
-  makeSequencerPattern("rolling", "Rolling bass · 16 koraka",
+  makeSequencerPattern("rolling", "Rolling bass · 16 steps",
     [0, 0, 3, 7, 0, 5, 7, 10, 0, 0, 5, 10, 7, 5, 3, 7],
     [0, 4, 8, 12], [3, 7, 11, 15]),
-  makeSequencerPattern("rest-slide", "Pauze i slide · 16 koraka",
+  makeSequencerPattern("rest-slide", "Rests and slide · 16 steps",
     [0, 0, 7, 0, 3, 0, 10, 0, 5, 0, 7, 0, 12, 0, 5, 0],
     [0, 8], [3, 7, 11, 15], [0, 2, 6, 8, 10, 14]),
-  makeSequencerPattern("long-arc", "Dugi luk · 32 koraka",
+  makeSequencerPattern("long-arc", "Long arc · 32 steps",
     [0, 3, 5, 7, 10, 12, 10, 7, 5, 3, 0, 3, 7, 10, 12, 7],
     [0, 8], [7, 15], null, 32),
 ];
@@ -126,11 +126,11 @@ export function sequencerSequence(sequencer) {
 export function melodyDuration(sequence, bpm) {
   if (!sequence.notes.some(note => note.enabled !== false)) {
     throw new Error(sequence.kind === "sequencer"
-      ? "Uključite barem jedan korak sekvencera."
-      : "Za melodiju uključite IR vrhove ili atome.");
+      ? "Enable at least one sequencer step."
+      : "Enable IR peaks or atoms for the melody.");
   }
-  if (bpm === 0) throw new Error("Za izvoz postavite BPM iznad 0.");
+  if (bpm === 0) throw new Error("Set BPM above 0 to export.");
   const duration = sequence.notes.length * 30 / bpm;
-  if (duration > 60) throw new Error("Melodija traje više od 60 sekundi. Povećajte BPM za WAV izvoz.");
+  if (duration > 60) throw new Error("Melody exceeds 60 seconds. Increase BPM for WAV export.");
   return duration;
 }

@@ -120,7 +120,7 @@ const makePatchPreset = (id, name, source, cables, settings) => ({
 const patchBase = [...initialPatchCables];
 
 export const patchPresets = [
-  makePatchPreset("classic", "Classic VCO · saw", "vco", patchBase,
+  makePatchPreset("classic", "Classic routing", "vco", patchBase,
     presetSettings("sawtooth", { cutoff: 7000, q: 1.2 })),
   makePatchPreset("acid-303", "Acid bass · ENV → VCF", "vco", [
     ...patchBase, extraCable("env.cv", "vcf.cutoff"),
@@ -152,41 +152,41 @@ export const patchPresets = [
   makePatchPreset("sub-bass", "Sub bass · VCO + VCA", "vco", patchBase,
     presetSettings("square", { cutoff: 480, q: 4 }, { subLevel: 0.72 },
       { attack: 0.015, decay: 0.18, sustain: 0.5, release: 0.12 })),
-  makePatchPreset("molecule-filter", "Molekula kroz VCF", "molecule", [
+  makePatchPreset("molecule-filter", "Molecule through VCF", "molecule", [
     ...patchBase, extraCable("env.cv", "vcf.cutoff"),
   ],
     presetSettings("sawtooth", { cutoff: 1800, q: 3 })),
-  makePatchPreset("molecule-atoms", "Molekula · atomi", "molecule",
+  makePatchPreset("molecule-atoms", "Molecule · atoms", "molecule",
     moleculeOnly(["molecule.atoms.out"]),
     presetSettings("triangle", { cutoff: 2400, q: 2.5 })),
-  makePatchPreset("molecule-peaks", "Molekula · IR vrhovi", "molecule",
+  makePatchPreset("molecule-peaks", "Molecule · IR peaks", "molecule",
     moleculeOnly(["molecule.peaks.out"]),
     presetSettings("sawtooth", { cutoff: 1700, q: 5 })),
-  makePatchPreset("molecule-background", "Molekula · IR pozadina", "molecule",
+  makePatchPreset("molecule-background", "Molecule · IR background", "molecule",
     moleculeOnly(["molecule.background.out"]),
     presetSettings("sine", { cutoff: 3200, q: 1.8 })),
-  makePatchPreset("molecule-sum", "Molekula · svi slojevi zbrojeni", "molecule",
+  makePatchPreset("molecule-sum", "Molecule · all layers summed", "molecule",
     moleculeSummed, presetSettings("sawtooth", { cutoff: 2100, q: 3 })),
-  makePatchPreset("molecule-env", "Molekula · ADSR sweep", "molecule", [
+  makePatchPreset("molecule-env", "Molecule · ADSR sweep", "molecule", [
     ...patchBase, extraCable("env.cv", "vcf.cutoff"),
   ], presetSettings("sawtooth", { cutoff: 900, q: 7 }, {}, {
     attack: 0.02, decay: 0.7, sustain: 0.15, release: 0.4,
   }, { enabled: true, amount: 0.8, decay: 0.45, accent: 0.3, slide: 0.04 })),
-  makePatchPreset("molecule-lfo", "Molekula · LFO filter", "molecule", [
+  makePatchPreset("molecule-lfo", "Molecule · LFO filter", "molecule", [
     ...patchBase, extraCable("lfo.cv", "vcf.cutoff"),
   ], presetSettings("triangle", { cutoff: 1800, q: 4 },
     { lfo: { enabled: true, waveform: "sine", rate: 0.18, depth: 0.35 } })),
-  makePatchPreset("molecule-vca", "Molekula · ADSR → VCA", "molecule", [
+  makePatchPreset("molecule-vca", "Molecule · ADSR → VCA", "molecule", [
     ...patchBase, extraCable("env.cv", "vca.level"),
   ], presetSettings("triangle", { cutoff: 5000, q: 1.8 }, {}, {
     attack: 0.08, decay: 0.55, sustain: 0.28, release: 0.6,
   })),
-  makePatchPreset("molecule-both", "Molekula + VCO · dual source", "both", [
+  makePatchPreset("molecule-both", "Molecule + VCO · dual source", "both", [
     ...patchBase, extraCable("env.cv", "vcf.cutoff"),
     extraCable("lfo.cv", "vcf.cutoff"),
   ], presetSettings("sawtooth", { cutoff: 1500, q: 5 },
     { subLevel: 0.28, lfo: { enabled: true, waveform: "triangle", rate: 0.24, depth: 0.2 } })),
-  makePatchPreset("molecule-mod", "Molekula · ADSR + LFO + VCA", "molecule", [
+  makePatchPreset("molecule-mod", "Molecule · ADSR + LFO + VCA", "molecule", [
     ...patchBase, extraCable("env.cv", "vcf.cutoff"),
     extraCable("lfo.cv", "vcf.cutoff"), extraCable("env.cv", "vca.level"),
   ], presetSettings("sawtooth", { cutoff: 1200, q: 6 },
@@ -199,9 +199,43 @@ export function hasPatchCable(cables, from, to) {
   return cables.some(cable => cable.from === from && cable.to === to);
 }
 
+export function randomPatchCables(source, random = Math.random) {
+  if (!["vco", "molecule", "both"].includes(source)) throw new Error("Invalid patch source.");
+  const cables = [];
+  if (source !== "molecule") {
+    cables.push(extraCable("vco.out", "mixer.in"));
+    if (random() < 0.5) cables.push(extraCable("sub.out", "mixer.in"));
+    if (random() < 0.5) cables.push(extraCable("noise.out", "mixer.in"));
+  }
+  if (source !== "vco") {
+    for (const id of moleculeSourceIds) cables.push(extraCable(id, "mixer.in"));
+  }
+  cables.push(extraCable("mixer.out", "env.in"), extraCable("vca.out", "output.in"),
+    extraCable("seq.gate", "env.gate"));
+  if (source !== "molecule") cables.push(extraCable("seq.pitch", "vco.pitch"));
+  if (random() < 0.5) cables.push(extraCable("env.out", "vcf.in"), extraCable("vcf.out", "vca.in"));
+  else cables.push(extraCable("env.out", "vca.in"));
+  for (const connection of allowedConnections) {
+    const [from, to] = connection.split(">");
+    if ((from === "lfo.cv" || from === "env.cv") && random() < 0.08 && cables.length < 32) {
+      cables.push(extraCable(from, to));
+    }
+  }
+  return validatePatchCables(cables);
+}
+
+export function validatePatchPattern(pattern) {
+  if (!pattern || typeof pattern !== "object" || Array.isArray(pattern) ||
+      pattern.format !== "chem-music-studio-patch" || pattern.version !== 1 ||
+      Object.keys(pattern).some(key => !["format", "version", "cables"].includes(key))) {
+    throw new Error("Invalid patch cable pattern.");
+  }
+  return { format: pattern.format, version: 1, cables: validatePatchCables(pattern.cables) };
+}
+
 export function validatePatchCables(cables) {
   if (!Array.isArray(cables) || cables.length > 32) {
-    throw new Error("Patchbay mora sadržavati najviše 32 kabela.");
+    throw new Error("Patchbay can contain at most 32 cables.");
   }
   const seen = new Set();
   const inputCounts = new Map();
@@ -209,17 +243,17 @@ export function validatePatchCables(cables) {
     if (!cable || typeof cable !== "object" || Array.isArray(cable) ||
         Object.keys(cable).length !== 2 ||
         typeof cable.from !== "string" || typeof cable.to !== "string") {
-      throw new Error("Nevaljan kabel u patchbayu.");
+      throw new Error("Invalid patch cable.");
     }
     const key = `${cable.from}>${cable.to}`;
     if (!allowedConnections.has(key) || seen.has(key)) {
-      throw new Error(`Nevaljana ili ponovljena veza: ${key}.`);
+      throw new Error(`Invalid or duplicate connection: ${key}.`);
     }
     seen.add(key);
     const destination = portById.get(cable.to);
     const count = (inputCounts.get(cable.to) || 0) + 1;
     if (count > (destination.type === "cv" || cable.to === "mixer.in" ? 8 : 1)) {
-      throw new Error(`Ulaz ${cable.to} već ima maksimalan broj kabela.`);
+      throw new Error(`Input ${cable.to} already has the maximum number of cables.`);
     }
     inputCounts.set(cable.to, count);
     return { from: cable.from, to: cable.to };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
@@ -34,41 +34,41 @@ try {
     timeout: 60000,
   });
   const page = await app.firstWindow();
-  assert.equal(await page.title(), "Chem Beat Studio");
-  await page.getByText("CHEM BEAT / STUDIO", { exact: true }).waitFor();
-  await page.getByText("Chem Beat", { exact: true }).waitFor();
+  assert.equal(await page.title(), "Chem Music Studio live");
+  await page.getByText("CHEM MUSIC STUDIO / LIVE", { exact: true }).waitFor();
+  await page.getByText("Chem Music Studio live", { exact: true }).waitFor();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
-  await page.getByRole("button", { name: /Biblioteka/ }).click();
-  await page.getByLabel("Pretraži spektre").fill("aceton");
-  await page.getByRole("button", { name: /Aceton.*C3H6O/i }).click();
-  const graph = page.getByRole("img", { name: "IR spektar Aceton" });
+  await page.getByRole("button", { name: /Library/ }).click();
+  await page.getByLabel("Search spectra").fill("aceton");
+  await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();
+  const graph = page.getByRole("img", { name: "IR spectrum Acetone" });
   await graph.waitFor();
   assert.ok(await graph.locator(".spectrum-line").getAttribute("d"));
   assert.ok(await graph.locator(".peak-marker").count() > 0);
-  await page.getByRole("button", { name: "Povećaj graf" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText("SVIRA", { exact: true }).waitFor();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
   await page.getByRole("button", { name: /Stop/ }).click();
-  await page.getByText("SPREMNO", { exact: true }).waitFor();
+  await page.getByText("READY", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Acid preset" }).click();
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText(/Svira IR vrh .* cm⁻¹/).waitFor({ timeout: 10000 });
+  await page.getByText(/Playing IR peak .* cm⁻¹/).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
-  await page.getByRole("button", { name: "Novi", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Acid preset" }).click();
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText(/Svira [HO] ·/).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Periodni sustav/ }).click();
+  await page.getByText(/Playing [HO] ·/).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Periodic table/ }).click();
   await page.locator(".element.sounding").waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
   assert.equal(await page.locator(".element.sounding").count(), 0);
-  await page.getByRole("button", { name: /Biblioteka/ }).click();
-  await page.getByLabel("Pretraži spektre").fill("aceton");
-  await page.getByRole("button", { name: /Aceton.*C3H6O/i }).click();
-  await page.getByRole("img", { name: "IR spektar Aceton" }).waitFor();
+  await page.getByRole("button", { name: /Library/ }).click();
+  await page.getByLabel("Search spectra").fill("aceton");
+  await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();
+  await page.getByRole("img", { name: "IR spectrum Acetone" }).waitFor();
   await page.getByRole("button", { name: /Studio/ }).first().click();
   const results = await page.evaluate(async () => {
     const { AudioEngine, initialAudioSettings } = await import("/src/audio/audioEngine.js");
@@ -353,7 +353,7 @@ try {
       await engine.exportWav({}, null, silentBass);
       results.silentBassRejected = false;
     } catch (error) {
-      results.silentBassRejected = /korak sekvencera/.test(error.message);
+      results.silentBassRejected = /sequencer step/.test(error.message);
     }
     const playing = structuredClone(initialAudioSettings);
     playing.mode = "melody";
@@ -446,33 +446,43 @@ try {
   assert.deepEqual(results.sequencerSteps.slice(0, 4), [0, 1, 0, 1]);
   const projectPath = path.join(temporary, "project.json");
   const wavPath = path.join(temporary, "output.wav");
+  const patchPath = path.join(temporary, "patch.json");
   await app.evaluate(({ dialog }, paths) => {
     dialog.showSaveDialog = async (_window, options) => ({
-      canceled: false, filePath: options.defaultPath.endsWith(".wav") ? paths.wav : paths.project,
+      canceled: false, filePath: options.defaultPath.endsWith(".wav") ? paths.wav :
+        options.defaultPath === "patch-cables.json" ? paths.patch : paths.project,
     });
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.project] });
-  }, { project: projectPath, wav: wavPath });
-  await page.getByLabel("Način sviranja").selectOption("melody");
+    dialog.showOpenDialog = async (_window, options) => ({
+      canceled: false, filePaths: [options.title === "Load cable pattern" ? paths.patch : paths.project],
+    });
+  }, { project: projectPath, wav: wavPath, patch: patchPath });
+  await page.getByLabel("Play mode").selectOption("melody");
   await page.keyboard.press("Control+s");
-  await page.getByText("Projekt je spremljen.").waitFor();
+  await page.getByText("Project saved.").waitFor();
   await page.keyboard.press("Control+n");
-  await page.getByText("Novi projekt.").waitFor();
+  await page.getByText("New project.").waitFor();
   await page.keyboard.press("Control+o");
-  await page.getByText("Učitan spektar: Aceton.").waitFor();
+  await page.getByText("Spectrum loaded: Acetone.").waitFor();
   await page.keyboard.press("Control+f");
-  await page.getByRole("button", { name: /Izađi iz punog zaslona/ }).waitFor();
+  await page.getByRole("button", { name: /Exit fullscreen/ }).waitFor();
   await page.waitForFunction(() => window.kemijski.isFullscreen());
-  await page.getByRole("button", { name: /Izađi iz punog zaslona/ }).click();
-  await page.getByRole("button", { name: /Puni zaslon/ }).waitFor();
+  await page.getByRole("button", { name: /Exit fullscreen/ }).click();
+  await page.getByRole("button", { name: /Fullscreen/ }).waitFor();
   await page.waitForFunction(() => window.kemijski.isFullscreen().then(value => !value));
-  await page.getByRole("button", { name: "Spremi projekt" }).click();
-  await page.getByText("Projekt je spremljen.").waitFor();
+  await page.getByRole("button", { name: "Save project" }).click();
+  await page.getByText("Project saved.").waitFor();
   const project = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(project.formula, "C3H6O");
   assert.equal(project.spectrumId, "nist:aceton.jdx");
   assert.equal(project.audio.mode, "melody");
   assert.equal(project.audio.acid.enabled, true);
-  await page.getByLabel("Način sviranja").selectOption("sequencer");
+  await page.getByLabel("Play mode").selectOption("sequencer");
+  assert.ok(await page.evaluate(() => {
+    const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
+    const sequencer = document.querySelector(".sequencer-grid").closest("section");
+    return !!(filter.compareDocumentPosition(sequencer) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      filter.lastElementChild.classList.contains("acid-controls");
+  }));
   await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
   assert.equal(await page.locator(".sequencer-step").count(), 32);
   const octaveKnob = page.getByLabel("Octave");
@@ -487,9 +497,9 @@ try {
   assert.equal(await portamentoKnob.inputValue(), "20");
   await portamentoKnob.dblclick();
   assert.equal(await portamentoKnob.inputValue(), "0");
-  await page.getByLabel("VCF envelope uključena").check();
-  assert.equal(await page.getByLabel("VCF envelope uključena").isChecked(), true);
-  const layerVolumeKnob = page.getByLabel("Atomski sloj glasnoća");
+  await page.getByLabel("VCF envelope enabled").check();
+  assert.equal(await page.getByLabel("VCF envelope enabled").isChecked(), true);
+  const layerVolumeKnob = page.getByLabel("Atomic layer volume");
   await layerVolumeKnob.focus();
   await layerVolumeKnob.press("ArrowRight");
   assert.equal(await layerVolumeKnob.inputValue(), "710");
@@ -502,34 +512,40 @@ try {
   await masterKnob.dblclick();
   assert.equal(await masterKnob.inputValue(), "750");
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText(/Korak \d+ · /).waitFor({ timeout: 10000 });
+  await page.getByText(/Step \d+ · /).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
-  await page.getByRole("button", { name: "Novi", exact: true }).click();
-  await page.getByRole("button", { name: "Otvori", exact: true }).click();
-  await page.getByText("Učitan spektar: Aceton.").waitFor();
-  await page.getByRole("button", { name: /Izvezi WAV/ }).click();
-  await page.getByText("WAV je izvezen.").waitFor({ timeout: 60000 });
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByText("Spectrum loaded: Acetone.").waitFor();
+  await page.getByRole("button", { name: /Export WAV/ }).click();
+  await page.getByText("WAV exported.").waitFor({ timeout: 60000 });
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
-  await page.getByLabel("Način sviranja").selectOption("modular");
+  await page.getByLabel("Play mode").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
-  for (const [layer, label] of [["Atomski sloj", "MOLECULE Atoms out output"],
-    ["IR vrhovi", "MOLECULE IR peaks out output"],
-    ["Pozadinski IR", "MOLECULE IR background out output"]]) {
+  assert.ok(await page.evaluate(() => {
+    const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
+    const sequencer = document.querySelector(".sequencer-grid").closest("section");
+    return !!(filter.compareDocumentPosition(sequencer) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      filter.lastElementChild.classList.contains("acid-controls");
+  }));
+  for (const [layer, label] of [["Atomic layer", "MOLECULE Atoms out output"],
+    ["IR peaks", "MOLECULE IR peaks out output"],
+    ["IR background", "MOLECULE IR background out output"]]) {
     const card = page.locator(".patch-mix-engine .layer-card").filter({ has: page.getByRole("heading", { name: layer, exact: true }) });
     assert.equal(await card.getByLabel(label, { exact: true }).count(), 1);
-    assert.equal(await card.getByLabel(`${layer} glasnoća`).count(), 1);
-    assert.equal(await card.getByLabel(`${layer} panorama`).count(), 1);
+    assert.equal(await card.getByLabel(`${layer} volume`).count(), 1);
+    assert.equal(await card.getByLabel(`${layer} pan`).count(), 1);
   }
-  assert.equal(await page.getByLabel("Atomski sloj glasnoća").count(), 1);
+  assert.equal(await page.getByLabel("Atomic layer volume").count(), 1);
   for (const [module, knob, port] of [
     ["vco", "Octave", "vco.pitch"], ["sub", "Sub level", "sub.out"],
     ["noise", "Noise mix", "noise.out"], ["lfo", "Rate", "lfo.cv"],
-    ["adsr", "Attack", "env.gate"], ["seq", "Tempo melodije i efekata", "seq.pitch"],
+    ["adsr", "Attack", "env.gate"], ["seq", "Melody and effects tempo", "seq.pitch"],
     ["vcf", "Cutoff", "vcf.cutoff"], ["vca", "VCA level", "vca.level"],
-    ["eq", "Niski", "eq.low"], ["distortion", "Drive", "distortion.drive"],
+    ["eq", "Low", "eq.low"], ["distortion", "Drive", "distortion.drive"],
     ["chorus", "Rate", "chorus.rate"], ["phaser", "Rate", "phaser.rate"],
-    ["delay", "Feedback", "delay.feedback"], ["reverb", "Prostor", "reverb.room"],
-    ["gate", "Dubina", "gate.depth"], ["output", "Master rack", "output.level"],
+    ["delay", "Feedback", "delay.feedback"], ["reverb", "Room", "reverb.room"],
+    ["gate", "Depth", "gate.depth"], ["output", "Master rack", "output.level"],
   ]) {
     const panel = page.locator(`.patch-module-${module}`);
     assert.equal(await panel.getByLabel(knob, { exact: true }).count(), 1, `${module}: knob`);
@@ -568,11 +584,70 @@ try {
   await lfoJack.click();
   await cutoffJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
-  await page.getByLabel("Patch pattern").selectOption("molecule-filter");
-  assert.equal(await page.getByLabel("Modularni izvor").inputValue(), "molecule");
+  const snapshot = async () => {
+    await page.getByRole("button", { name: "Save project" }).click();
+    await page.getByText("Project saved.").waitFor();
+    return JSON.parse(await readFile(projectPath, "utf8"));
+  };
+  const baseline = await snapshot();
+  const withoutCables = project => {
+    const result = structuredClone(project);
+    delete result.audio.patchbay.cables;
+    return result;
+  };
+  await page.getByLabel("Patch pattern").selectOption("acid-303");
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "vco");
+  assert.deepEqual(withoutCables(await snapshot()), withoutCables(baseline));
   await page.getByLabel("Patch pattern").selectOption("molecule-both");
-  assert.equal(await page.getByLabel("Modularni izvor").inputValue(), "both");
-  await page.getByLabel("Patch pattern").selectOption("molecule-filter");
+  assert.deepEqual(withoutCables(await snapshot()), withoutCables(baseline));
+  await page.getByRole("button", { name: "Randomize cables" }).click();
+  const randomized = await snapshot();
+  assert.deepEqual(withoutCables(randomized), withoutCables(baseline));
+  await page.getByRole("button", { name: "Save cable pattern" }).click();
+  await page.getByText("Cable pattern saved.").waitFor();
+  const savedPattern = JSON.parse(await readFile(patchPath, "utf8"));
+  assert.deepEqual(savedPattern, { format: "chem-music-studio-patch", version: 1, cables: randomized.audio.patchbay.cables });
+  await page.getByRole("button", { name: "Remove all cables" }).click();
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByText("Cable pattern loaded.").waitFor();
+  assert.deepEqual(await snapshot(), randomized);
+  await writeFile(patchPath, JSON.stringify({ ...savedPattern, audio: {} }));
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByRole("alert").filter({ hasText: "Invalid patch cable pattern." }).waitFor();
+  assert.deepEqual(await snapshot(), randomized);
+  await writeFile(patchPath, JSON.stringify({ ...savedPattern, cables: [{ from: "seq.gate", to: "vco.pitch" }] }));
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByRole("alert").filter({ hasText: "Invalid or duplicate connection" }).waitFor();
+  assert.deepEqual(await snapshot(), randomized);
+  await writeFile(patchPath, " ".repeat(64 * 1024 + 1));
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByRole("alert").filter({ hasText: "64 KB" }).waitFor();
+  assert.deepEqual(await snapshot(), randomized);
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+  });
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByText("Cable pattern load canceled.").waitFor();
+  assert.deepEqual(await snapshot(), randomized);
+  await app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = async () => ({ canceled: true });
+  });
+  await page.getByRole("button", { name: "Save cable pattern" }).click();
+  await page.getByText("Cable pattern save canceled.").waitFor();
+  await app.evaluate(({ dialog }, paths) => {
+    dialog.showSaveDialog = async (_window, options) => ({
+      canceled: false, filePath: options.defaultPath.endsWith(".wav") ? paths.wav :
+        options.defaultPath === "patch-cables.json" ? paths.patch : paths.project,
+    });
+  }, { project: projectPath, wav: wavPath, patch: patchPath });
+  assert.deepEqual(await snapshot(), randomized);
+  await app.evaluate(({ dialog }, paths) => {
+    dialog.showOpenDialog = async (_window, options) => ({
+      canceled: false, filePaths: [options.title === "Load cable pattern" ? paths.patch : paths.project],
+    });
+  }, { project: projectPath, patch: patchPath });
+  await page.getByLabel("Patch pattern").selectOption("acid-303");
+  await page.getByLabel("Modular source").selectOption("molecule");
   await page.getByLabel("MOLECULE Atoms out output").waitFor();
   await page.getByLabel("MOLECULE IR peaks out output").waitFor();
   await page.waitForFunction(() => {
@@ -589,13 +664,13 @@ try {
       return starts.some(start => start && Math.abs(start[0] - x) < 1 && Math.abs(start[1] - y) < 1);
     });
   });
-  const modularLayerVolume = page.getByLabel("Atomski sloj glasnoća");
+  const modularLayerVolume = page.getByLabel("Atomic layer volume");
   await modularLayerVolume.focus();
   await modularLayerVolume.press("ArrowRight");
   assert.equal(await modularLayerVolume.inputValue(), "710");
   await modularLayerVolume.dblclick();
   assert.equal(await modularLayerVolume.inputValue(), "700");
-  await page.getByRole("button", { name: "Ukloni kabel MOLECULE Atoms out do MIXER Audio in" }).click();
+  await page.getByRole("button", { name: "Remove cable MOLECULE Atoms out to MIXER Audio in" }).click();
   const moleculeJack = page.getByLabel("MOLECULE Atoms out output");
   const mixerJack = page.getByLabel("MIXER Audio in input");
   await moleculeJack.scrollIntoViewIfNeeded();
@@ -615,14 +690,14 @@ try {
   await page.getByLabel("DELAY Feedback CV input").click();
   await page.getByLabel("ADSR CV out output", { exact: true }).click();
   await page.getByLabel("ADSR Attack CV input").click();
-  await page.getByLabel("Sekvencer pattern").selectOption("arpeggio");
-  assert.equal(await page.getByLabel("Duljina sekvencera").inputValue(), "8");
+  await page.getByLabel("Sequencer pattern").selectOption("arpeggio");
+  assert.equal(await page.getByLabel("Sequencer length").inputValue(), "8");
   const rackOctave = page.locator(".patch-module-vco").getByLabel("Octave", { exact: true });
   await rackOctave.focus();
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Spremi projekt" }).click();
-  await page.getByText("Projekt je spremljen.").waitFor();
+  await page.getByRole("button", { name: "Save project" }).click();
+  await page.getByText("Project saved.").waitFor();
   const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(modularProject.audio.mode, "modular");
   assert.equal(modularProject.audio.patchbay.source, "molecule");
@@ -642,7 +717,7 @@ try {
     cable.from === "env.cv" && cable.to === "delay.feedback"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "env.attack"));
-  await page.getByRole("button", { name: "Otvori", exact: true }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();

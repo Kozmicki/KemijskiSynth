@@ -10,8 +10,8 @@ export default function PeriodicTable({ counts, selected, currentNote, onElement
     </button>;
   }
   return <section className="card">
-    <div className="card-heading"><div><p className="eyebrow">118 ELEMENATA</p><h2>Periodni sustav</h2></div>
-      <span className="pill">Klik dodaje atom + svira ton</span></div>
+    <div className="card-heading"><div><p className="eyebrow">118 ELEMENTS</p><h2>Periodic table</h2></div>
+      <span className="pill">Click to add an atom and play its note</span></div>
     <div className="periodic-scroll"><div className="periodic-wrap">
       {periods.map((row, i) => <div className="periodic-row" key={i}>{row.map((symbol, j) => cell(symbol, `${i}-${j}`))}</div>)}
       <div className="periodic-extra"><span className="row-label">Ln</span>{lanthanides.map((symbol, i) => cell(symbol, `ln-${i}`))}</div>
@@ -19,12 +19,12 @@ export default function PeriodicTable({ counts, selected, currentNote, onElement
     </div></div>
     {selected && <div className="element-detail">
       <div className="element-large">{selected.symbol}<small>{selected.number}</small></div>
-      <div><h3>{selected.name}</h3><span>{selected.group} · atomska masa {selected.mass ?? "nije dostupna"}</span></div>
+      <div><h3>{selected.name}</h3><span>{selected.group} · atomic mass {selected.mass ?? "unavailable"}</span></div>
       <div className="detail-note"><strong>{selected.note}</strong><span>{selected.frequency.toFixed(2)} Hz</span></div>
     </div>}
-    <p className="hint">Frekvencije su matematička dodjela, ne fizički zvuk atoma. Tonovi iznad Nyquistove granice uređaja ne mogu se vjerno reproducirati.</p>
+    <p className="hint">Frequencies are mathematically assigned, not the physical sound of atoms. Notes above the device Nyquist limit cannot be faithfully reproduced.</p>
     {currentNote && <p className="melody-note" role="status">{currentNote.kind === "atom"
-      ? `Svira ${currentNote.symbol} · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
-      : `Svira IR vrh ${currentNote.wavenumber.toFixed(1)} cm⁻¹ · ${currentNote.note}; nije pripisan pojedinom atomu.`}</p>}
+      ? `Playing ${currentNote.symbol} · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
+      : `Playing IR peak ${currentNote.wavenumber.toFixed(1)} cm⁻¹ · ${currentNote.note}; not assigned to an individual atom.`}</p>}
   </section>;
 }

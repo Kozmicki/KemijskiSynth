@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { patchPorts, patchPresets, validatePatchCables } from "../audio/patchbay.js";
+import { patchPorts, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../audio/patchbay.js";
 import MixEngine from "./MixEngine.js";
 
 const modules = [
@@ -9,6 +9,9 @@ const modules = [
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));
 const cableColors = { audio: "#83a9ff", cv: "#e5b86b", gate: "#d99bff" };
+const cableKey = cables => cables.map(cable => `${cable.from}>${cable.to}`).sort().join("|");
+const uniquePresets = patchPresets.filter((preset, index) =>
+  patchPresets.findIndex(other => cableKey(other.cables) === cableKey(preset.cables)) === index);
 
 function cablePath(start, end) {
   const bend = Math.max(38, Math.abs(end.x - start.x) * 0.4);
@@ -17,16 +20,16 @@ function cablePath(start, end) {
 
 export default function Patchbay({ audio, onAudio, spectrum, counts, renderControls }) {
   const board = useRef(null);
+  const audioRef = useRef(audio);
+  audioRef.current = audio;
   const portElements = useRef(new Map());
   const [positions, setPositions] = useState({});
   const [dragging, setDragging] = useState(null);
   const [pointer, setPointer] = useState(null);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const cables = audio.patchbay.cables;
-  const selectedPreset = patchPresets.find(preset =>
-    preset.source === audio.patchbay.source && preset.cables.length === cables.length &&
-    preset.cables.every((cable, index) =>
-      cable.from === cables[index].from && cable.to === cables[index].to))?.id || "custom";
+  const selectedPreset = uniquePresets.find(preset => cableKey(preset.cables) === cableKey(cables))?.id || "custom";
 
   function measurePorts() {
     if (!board.current) return;
@@ -79,16 +82,39 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   function applyPreset(id) {
     const preset = patchPresets.find(item => item.id === id);
     if (!preset) return;
-    const { filter, synth, acid, ...settings } = preset.settings;
-    onAudio({
-      ...audio, ...settings,
-      ...(filter ? { filter: { ...audio.filter, ...filter } } : {}),
-      ...(synth ? { synth: { ...audio.synth, ...synth,
-        lfo: { ...audio.synth.lfo, ...synth.lfo } } } : {}),
-      ...(acid ? { acid: { ...audio.acid, ...acid } } : {}),
-      patchbay: { ...audio.patchbay, source: preset.source, cables: structuredClone(preset.cables) },
-    });
+    setCables(structuredClone(preset.cables));
+  }
+
+  function setCables(next) {
+    const current = audioRef.current;
+    onAudio({ ...current, patchbay: { ...current.patchbay, cables: validatePatchCables(next) } });
     setError("");
+    setMessage("");
+  }
+
+  async function savePattern() {
+    try {
+      if (await window.kemijski.savePatchPattern(cables)) {
+        setError("");
+        setMessage("Cable pattern saved.");
+      } else {
+        setError("");
+        setMessage("Cable pattern save canceled.");
+      }
+    } catch (exception) { setMessage(""); setError(exception.message); }
+  }
+
+  async function loadPattern() {
+    try {
+      const pattern = await window.kemijski.openPatchPattern();
+      if (!pattern) {
+        setError("");
+        setMessage("Cable pattern load canceled.");
+        return;
+      }
+      setCables(validatePatchPattern(pattern).cables);
+      setMessage("Cable pattern loaded.");
+    } catch (exception) { setMessage(""); setError(exception.message); }
   }
 
   function renderJack(id) {
@@ -112,26 +138,29 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
 
   return <section className="card patchbay-card">
     <div className="card-heading">
-      <div><p className="eyebrow">MODULARNI RACK · AUDIO / CV / GATE</p><h2>Patchbay</h2></div>
+      <div><p className="eyebrow">MODULAR RACK · AUDIO / CV / GATE</p><h2>Patchbay</h2></div>
       <div className="patchbay-controls">
         <label>Patch pattern
           <select aria-label="Patch pattern" value={selectedPreset} onChange={event => applyPreset(event.target.value)}>
-            <option value="custom">Ručno patchiranje</option>
-            {patchPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+            <option value="custom">Custom patch</option>
+            {uniquePresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
           </select>
         </label>
-        <label>Izvor
-          <select aria-label="Modularni izvor" value={audio.patchbay.source}
+        <label>Source
+          <select aria-label="Modular source" value={audio.patchbay.source}
             onChange={event => onAudio({ ...audio, patchbay: { ...audio.patchbay, source: event.target.value } })}>
             <option value="vco">VCO · sub · noise</option>
-            <option value="molecule">Molekula · atomi i IR</option>
-            <option value="both">VCO + molekula</option>
+            <option value="molecule">Molecule · atoms and IR</option>
+            <option value="both">VCO + molecule</option>
           </select>
         </label>
-        <button onClick={() => onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: [] } })}>Ukloni sve kabele</button>
+        <button onClick={() => onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: [] } })}>Remove all cables</button>
+        <button onClick={() => setCables(randomPatchCables(audio.patchbay.source))}>Randomize cables</button>
+        <button onClick={savePattern}>Save cable pattern</button>
+        <button onClick={loadPattern}>Load cable pattern</button>
       </div>
     </div>
-    <p className="hint">Jackovi i kontrole nalaze se na pripadajućim modulima. Povucite kabel s izlaznog jacka na kompatibilni ulaz ili kliknite izlaz pa ulaz. Izvor može biti VCO, molekula ili oba; kliknite kabel na popisu da ga uklonite.</p>
+    <p className="hint">Jacks and controls are on their respective modules. Drag an output to a compatible input, or click the output then the input. Click a listed cable to remove it. Patterns change cables only: select the appropriate source and enable any required modules yourself.</p>
     <div className="patchbay-scroll">
       <div className="patchbay-board" ref={board} onPointerMove={movePointer}>
         {[false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
@@ -157,14 +186,15 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         <div className="patch-rack-controls">{renderControls(renderJack)}</div>
       </div>
     </div>
-    <div className="patch-cable-list" aria-label="Povezani kabeli">
+    <div className="patch-cable-list" aria-label="Connected cables">
       {cables.length ? cables.map((cable, index) => <button key={`${cable.from}-${cable.to}`}
-        aria-label={`Ukloni kabel ${portById.get(cable.from).module} ${portById.get(cable.from).label} do ${portById.get(cable.to).module} ${portById.get(cable.to).label}`}
+        aria-label={`Remove cable ${portById.get(cable.from).module} ${portById.get(cable.from).label} to ${portById.get(cable.to).module} ${portById.get(cable.to).label}`}
         onClick={() => removeCable(index)}>
         <i style={{ background: cableColors[portById.get(cable.from).type] }} />
         {cable.from.split(".").join(" ")} → {cable.to.split(".").join(" ")} <span>×</span>
-      </button>) : <span className="muted">Nema spojenih kabela.</span>}
+      </button>) : <span className="muted">No cables connected.</span>}
     </div>
     {error && <p className="field-error" role="alert">{error}</p>}
+    {message && <p className="hint" role="status">{message}</p>}
   </section>;
 }

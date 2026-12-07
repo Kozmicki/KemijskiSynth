@@ -1,13 +1,16 @@
 import math
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 from peak_detector import analyze_points
 from spectrum_parser import parse_jcamp
+import download_spectra
 
 
 class SpectrumTests(unittest.TestCase):
@@ -69,7 +72,7 @@ class SpectrumTests(unittest.TestCase):
         self.assertAlmostEqual(sparse_bins[-1]["strength"], 0.8)
 
     def test_unsupported_compression_and_units_do_not_create_false_data(self):
-        with self.assertRaisesRegex(ValueError, "komprimirani"):
+        with self.assertRaisesRegex(ValueError, "compressed"):
             self.parse(
                 "##XUNITS=1/CM\n##YUNITS=TRANSMITTANCE\n##DELTAX=1\n"
                 "##XYDATA=(X++(Y..Y))\n100 A12\n##END=\n"
@@ -89,6 +92,28 @@ class SpectrumTests(unittest.TestCase):
                 result = parse_jcamp(path)
                 self.assertTrue(result["playable"])
                 self.assertGreater(len(result["points"]), 100)
+
+    def test_downloader_preserves_legacy_metadata_and_english_attribution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "aceton.jdx").write_bytes((ROOT / "spectra" / "aceton.jdx").read_bytes())
+            manifest = directory / "manifest.json"
+            manifest.write_text(json.dumps([{
+                "name": "Aceton", "file_name": "aceton.jdx", "cas_number": "67-64-1",
+                "record_url": "https://example.test/record", "spectrum_url": "https://example.test/spectrum",
+            }]))
+            with patch.object(download_spectra, "SPECTRA_DIR", directory), \
+                 patch.object(download_spectra, "MANIFEST_PATH", manifest):
+                entry, _, _ = download_spectra.process_molecule(
+                    download_spectra.MOLECULES[0], download_spectra.load_previous_manifest()
+                )
+                self.assertEqual(entry["name"], "Acetone")
+                self.assertEqual(entry["cas_number"], "67-64-1")
+                self.assertEqual(entry["spectrum_url"], "https://example.test/spectrum")
+                download_spectra.write_readme([entry])
+                readme = (directory / "README.md").read_text()
+                self.assertIn("NIST permits copying", readme)
+                self.assertIn("Acetone", readme)
 
 
 if __name__ == "__main__":

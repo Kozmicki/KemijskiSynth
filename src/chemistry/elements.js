@@ -1,24 +1,10 @@
 import data from "periodic-table-data/periodicTableData.json" with { type: "json" };
 
 const notes = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-const croatianNames = {
-  H: "Vodik", He: "Helij", Li: "Litij", Be: "Berilij", B: "Bor", C: "Ugljik",
-  N: "Dušik", O: "Kisik", F: "Fluor", Ne: "Neon", Na: "Natrij", Mg: "Magnezij",
-  Al: "Aluminij", Si: "Silicij", P: "Fosfor", S: "Sumpor", Cl: "Klor",
-  Ar: "Argon", K: "Kalij", Ca: "Kalcij", Fe: "Željezo", Cu: "Bakar",
-  Zn: "Cink", Ag: "Srebro", Au: "Zlato", Hg: "Živa", Pb: "Olovo", U: "Uran",
-};
-const groups = {
-  "Nonmetal": "Nemetal", "Noble gas": "Plemeniti plin", "Alkali metal": "Alkalijski metal",
-  "Alkaline earth metal": "Zemnoalkalijski metal", "Metalloid": "Polumetal",
-  "Halogen": "Halogen", "Transition metal": "Prijelazni metal",
-  "Post-transition metal": "Postprijelazni metal", "Lanthanide": "Lantanoid",
-  "Actinide": "Aktinoid",
-};
 
 export function atomicFrequency(atomicNumber) {
   if (!Number.isInteger(atomicNumber) || atomicNumber < 1 || atomicNumber > 118) {
-    throw new Error("Atomski broj mora biti od 1 do 118.");
+    throw new Error("Atomic number must be between 1 and 118.");
   }
   return 261.625565 * 2 ** ((atomicNumber - 1) / 12);
 }
@@ -28,9 +14,9 @@ export const elements = data.map(item => {
   return {
     number: item.atomicNumber,
     symbol: item.symbol,
-    name: croatianNames[item.symbol] || item.name,
+    name: item.name,
     mass: item.atomicMass,
-    group: groups[item.groupBlock] || item.groupBlock || "Nije poznata",
+    group: item.groupBlock || "Unknown",
     note: `${notes[midi % 12]}${Math.floor(midi / 12) - 1}`,
     frequency: atomicFrequency(item.atomicNumber),
   };

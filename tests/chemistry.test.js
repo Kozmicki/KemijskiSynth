@@ -6,7 +6,7 @@ import { irFrequency } from "../src/audio/irSounds.js";
 import { initialAudioSettings } from "../src/audio/audioEngine.js";
 import { validateProject } from "../src/chemistry/projects.js";
 import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } from "../src/audio/melody.js";
-import { hasModularAudioPath, initialPatchCables, patchPresets, validatePatchCables } from "../src/audio/patchbay.js";
+import { hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
 
 test("svih 118 elemenata i H = C4 prema zadanoj formuli", () => {
   assert.equal(elements.length, 118);
@@ -133,8 +133,8 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
     audio: { ...structuredClone(initialAudioSettings), mode: "modular",
       patchbay: { source: "vco", cables: cvCables } } };
   assert.deepEqual(validateProject(JSON.parse(JSON.stringify(cvProject))).audio.patchbay.cables, cvCables);
-  assert.throws(() => validatePatchCables([...cables, { from: "seq.gate", to: "vco.pitch" }]), /Nevaljana/);
-  assert.throws(() => validatePatchCables([...cables, cables[0]]), /ponovljena/);
+  assert.throws(() => validatePatchCables([...cables, { from: "seq.gate", to: "vco.pitch" }]), /Invalid/);
+  assert.throws(() => validatePatchCables([...cables, cables[0]]), /duplicate/);
   assert.equal(hasModularAudioPath(cables.filter(cable => cable.to !== "vca.in")), false);
   assert.ok(patchPresets.every(preset => hasModularAudioPath(validatePatchCables(preset.cables))));
   assert.equal(patchPresets.find(preset => preset.id === "molecule-filter").source, "molecule");
@@ -158,6 +158,33 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
     version: 1, formula: "H2O", spectrumId: null,
     audio: { ...structuredClone(initialAudioSettings), mode: "modular" },
   }).audio.patchbay.cables, initialPatchCables);
+});
+
+test("random cable patterns have valid source paths and mandatory gate and pitch", () => {
+  for (const source of ["vco", "molecule", "both"]) {
+    for (let i = 0; i < 200; i++) {
+      const cables = randomPatchCables(source);
+      assert.deepEqual(validatePatchCables(cables), cables);
+      assert.ok(hasModularAudioPath(cables, source));
+      if (source === "both") {
+        assert.ok(hasModularAudioPath(cables, "vco"));
+        assert.ok(hasModularAudioPath(cables, "molecule"));
+      }
+      assert.ok(hasPatchCable(cables, "seq.gate", "env.gate"));
+      if (source !== "molecule") assert.ok(hasPatchCable(cables, "seq.pitch", "vco.pitch"));
+    }
+  }
+  assert.throws(() => randomPatchCables("invalid"));
+});
+
+test("patch pattern validation accepts only valid cable-only files", () => {
+  const pattern = { format: "chem-music-studio-patch", version: 1, cables: initialPatchCables };
+  assert.deepEqual(validatePatchPattern(JSON.parse(JSON.stringify(pattern))), pattern);
+  for (const invalid of [null, {}, { ...pattern, version: 2 }, { ...pattern, audio: {} },
+    { ...pattern, cables: [{ from: "seq.gate", to: "vco.pitch" }] },
+    { ...pattern, cables: [...initialPatchCables, initialPatchCables[0]] }]) {
+    assert.throws(() => validatePatchPattern(invalid));
+  }
 });
 
 test("sekvencer patterni spremaju note, pauze, accent i slide", () => {
@@ -189,7 +216,7 @@ test("melodija svira pojedine atome ili izmjerene vrhove i izvoz traje jedan kru
   settings.layers.peaks.enabled = false;
   assert.equal(melodySequence({ H: 2, O: 1 }, { peaks: [{ wavenumber: 1000, strength: 1 }] }, settings).layer, "atoms");
   assert.throws(() => melodyDuration(atoms, 0), /BPM/);
-  assert.throws(() => melodyDuration({ notes: [] }, 120), /melodiju/);
+  assert.throws(() => melodyDuration({ notes: [] }, 120), /melody/);
 });
 
 test("32-step sekvencer čuva pauze, accent, slide i trajanje obrasca", () => {
@@ -208,5 +235,5 @@ test("32-step sekvencer čuva pauze, accent, slide i trajanje obrasca", () => {
   assert.equal(sequence.notes[1].note, "G2");
   assert.equal(melodyDuration(sequence, 120), 8);
   sequence.notes.forEach(note => { note.enabled = false; });
-  assert.throws(() => melodyDuration(sequence, 120), /korak sekvencera/);
+  assert.throws(() => melodyDuration(sequence, 120), /sequencer step/);
 });

@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from "electron";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { validatePatchPattern } from "../src/audio/patchbay.js";
 
 const execFileAsync = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,7 @@ async function readJson(file, fallback) {
     return JSON.parse(await fs.readFile(file, "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") return fallback;
-    throw new Error(`Ne mogu pročitati ${path.basename(file)}: ${error.message}`);
+    throw new Error(`Could not read ${path.basename(file)}: ${error.message}`);
   }
 }
 
@@ -44,7 +45,7 @@ async function pythonExecutable() {
 async function analyze(file) {
   const stat = await fs.stat(file);
   if (!stat.isFile() || stat.size > maxSpectrumBytes) {
-    throw new Error("Spektar mora biti datoteka manja od 20 MB.");
+    throw new Error("Spectrum must be a file smaller than 20 MB.");
   }
   const executable = await pythonExecutable();
   const script = path.join(dataRoot(), "python", "chemistry_analysis.py");
@@ -64,9 +65,9 @@ async function analyze(file) {
         detail = error.stderr;
       }
     } else if (error.code === "ENOENT") {
-      detail = "Python 3 nije pronađen. Odaberite Python u Postavkama.";
+      detail = "Python 3 was not found. Select Python in Settings.";
     }
-    throw new Error(`Analiza spektra nije uspjela: ${detail}`);
+    throw new Error(`Spectrum analysis failed: ${detail}`);
   }
 }
 
@@ -80,7 +81,7 @@ async function listSpectra() {
       id: `nist:${entry.name}`,
       name: item?.name || path.parse(entry.name).name,
       formula: item?.formula || "",
-      source: item?.source || "Lokalna JCAMP datoteka",
+      source: item?.source || "Local JCAMP file",
       url: item?.record_url || "",
     };
   });
@@ -95,26 +96,26 @@ async function listSpectra() {
         throw error;
       })) {
         custom.push({ id: `custom:${id}`, name: item.name, formula: item.formula,
-          source: "Vlastita datoteka", url: "" });
+          source: "Custom file", url: "" });
       }
     }
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  return [...builtIn, ...custom].sort((a, b) => a.name.localeCompare(b.name, "hr"));
+  return [...builtIn, ...custom].sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
 function spectrumPath(id) {
-  if (typeof id !== "string") throw new Error("Nevaljan identifikator spektra.");
+  if (typeof id !== "string") throw new Error("Invalid spectrum identifier.");
   if (/^nist:[^/\\:]+\.jdx$/i.test(id)) return path.join(spectraRoot(), id.slice(5));
   if (/^custom:[a-f0-9]{64}$/.test(id)) return path.join(importsRoot(), `${id.slice(7)}.jdx`);
-  throw new Error("Nevaljan identifikator spektra.");
+  throw new Error("Invalid spectrum identifier.");
 }
 
 function register(channel, handler) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
-      throw new Error("Nepouzdan izvor zahtjeva.");
+      throw new Error("Untrusted request source.");
     }
     return handler(...args);
   });
@@ -129,18 +130,18 @@ function registerHandlers() {
   register("spectra:list", listSpectra);
   register("spectra:analyze", async id => {
     const item = (await listSpectra()).find(entry => entry.id === id);
-    if (!item) throw new Error("Spektar nije pronađen u biblioteci.");
+    if (!item) throw new Error("Spectrum not found in library.");
     return { ...await analyze(spectrumPath(id)), library: item };
   });
   register("spectra:import", async () => {
     const selected = await dialog.showOpenDialog(window, {
-      title: "Odaberite JCAMP-DX spektar", properties: ["openFile"],
+      title: "Select a JCAMP-DX spectrum", properties: ["openFile"],
       filters: [{ name: "JCAMP-DX", extensions: ["jdx", "dx"] }],
     });
     if (selected.canceled) return null;
     const file = selected.filePaths[0];
     if (![".jdx", ".dx"].includes(path.extname(file).toLowerCase())) {
-      throw new Error("Odaberite .jdx ili .dx datoteku.");
+      throw new Error("Select a .jdx or .dx file.");
     }
     const parsed = await analyze(file);
     const bytes = await fs.readFile(file);
@@ -154,10 +155,10 @@ function registerHandlers() {
   });
   register("project:save", async project => {
     const serialized = JSON.stringify(project, null, 2);
-    if (!serialized || Buffer.byteLength(serialized) > 1024 * 1024) throw new Error("Projekt je prevelik.");
+    if (!serialized || Buffer.byteLength(serialized) > 1024 * 1024) throw new Error("Project is too large.");
     const selected = await dialog.showSaveDialog(window, {
-      title: "Spremi projekt", defaultPath: "chem-beat-studio.json",
-      filters: [{ name: "Chem Beat Studio projekt", extensions: ["json"] }],
+      title: "Save project", defaultPath: "chem-music-studio-live.json",
+      filters: [{ name: "Chem Music Studio live project", extensions: ["json"] }],
     });
     if (selected.canceled || !selected.filePath) return false;
     await fs.writeFile(selected.filePath, serialized, "utf8");
@@ -165,22 +166,42 @@ function registerHandlers() {
   });
   register("project:open", async () => {
     const selected = await dialog.showOpenDialog(window, {
-      title: "Otvori projekt", properties: ["openFile"],
-      filters: [{ name: "Chem Beat Studio projekt", extensions: ["json"] }],
+      title: "Open project", properties: ["openFile"],
+      filters: [{ name: "Chem Music Studio live project", extensions: ["json"] }],
     });
     if (selected.canceled) return null;
     const stat = await fs.stat(selected.filePaths[0]);
-    if (stat.size > 1024 * 1024) throw new Error("Projekt je prevelik.");
+    if (stat.size > 1024 * 1024) throw new Error("Project is too large.");
     return JSON.parse(await fs.readFile(selected.filePaths[0], "utf8"));
+  });
+  register("patch:save", async cables => {
+    const pattern = validatePatchPattern({ format: "chem-music-studio-patch", version: 1, cables });
+    const selected = await dialog.showSaveDialog(window, {
+      title: "Save cable pattern", defaultPath: "patch-cables.json",
+      filters: [{ name: "Patch cable pattern", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePath) return false;
+    await fs.writeFile(selected.filePath, JSON.stringify(pattern, null, 2), "utf8");
+    return true;
+  });
+  register("patch:open", async () => {
+    const selected = await dialog.showOpenDialog(window, {
+      title: "Load cable pattern", properties: ["openFile"],
+      filters: [{ name: "Patch cable pattern", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePaths[0]) return null;
+    const stat = await fs.stat(selected.filePaths[0]);
+    if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Patch pattern must be a file smaller than 64 KB.");
+    return validatePatchPattern(JSON.parse(await fs.readFile(selected.filePaths[0], "utf8")));
   });
   register("audio:export", async bytes => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength < 44 || bytes.byteLength > 100 * 1024 * 1024 ||
         Buffer.from(bytes.subarray(0, 4)).toString("ascii") !== "RIFF" ||
         Buffer.from(bytes.subarray(8, 12)).toString("ascii") !== "WAVE") {
-      throw new Error("Nevaljan WAV zapis.");
+      throw new Error("Invalid WAV data.");
     }
     const selected = await dialog.showSaveDialog(window, {
-      title: "Izvezi zvuk", defaultPath: "chem-beat-studio.wav",
+      title: "Export audio", defaultPath: "chem-music-studio-live.wav",
       filters: [{ name: "WAV audio", extensions: ["wav"] }],
     });
     if (selected.canceled || !selected.filePath) return false;
@@ -190,7 +211,7 @@ function registerHandlers() {
   register("settings:get", async () => ({ pythonPath: (await readJson(settingsPath(), {})).pythonPath || "" }));
   register("settings:python", async () => {
     const selected = await dialog.showOpenDialog(window, {
-      title: "Odaberite Python 3 izvršnu datoteku", properties: ["openFile"],
+      title: "Select a Python 3 executable", properties: ["openFile"],
     });
     if (selected.canceled) return null;
     const executable = selected.filePaths[0];
@@ -198,9 +219,9 @@ function registerHandlers() {
     try {
       version = await execFileAsync(executable, ["--version"], { timeout: 5000, windowsHide: true });
     } catch (error) {
-      throw new Error(`Ne mogu pokrenuti odabrani Python: ${error.message}`);
+      throw new Error(`Could not start the selected Python: ${error.message}`);
     }
-    if (!/^Python 3\./.test(version.stdout.trim())) throw new Error("Odaberite Python verzije 3.");
+    if (!/^Python 3\./.test(version.stdout.trim())) throw new Error("Select Python version 3.");
     await fs.writeFile(settingsPath(), JSON.stringify({ pythonPath: executable }, null, 2), "utf8");
     return executable;
   });
@@ -211,12 +232,24 @@ function registerHandlers() {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "darwin") {
+    const menu = Menu.getApplicationMenu();
+    const appMenu = menu?.items.find(item => item.role === "appmenu");
+    if (appMenu) {
+      appMenu.label = "Chem Music Studio live";
+      for (const item of appMenu.submenu.items) {
+        item.label = item.label.replaceAll(app.getName(), "Chem Music Studio live");
+      }
+      Menu.setApplicationMenu(menu);
+    }
+    app.setAboutPanelOptions({ applicationName: "Chem Music Studio live" });
+  }
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   registerHandlers();
   const createWindow = () => {
     window = new BrowserWindow({
       width: 1440, height: 920, minWidth: 850, minHeight: 650,
-      title: "Chem Beat Studio", backgroundColor: "#0d1018",
+      title: "Chem Music Studio live", backgroundColor: "#0d1018",
       webPreferences: {
         preload: path.join(here, "preload.js"), contextIsolation: true,
         nodeIntegration: false, sandbox: true,

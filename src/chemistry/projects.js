@@ -26,7 +26,7 @@ function validateAudio(value, reference, path = "") {
   if (path === "patchbay.cables") return validatePatchCables(value);
   if (Array.isArray(reference)) {
     if (!Array.isArray(value) || value.length !== reference.length) {
-      throw new Error(`Nevaljan broj postavki: ${path}.`);
+      throw new Error(`Invalid number of settings: ${path}.`);
     }
     return value.map((child, index) => validateAudio(child, reference[index], `${path}[${index}]`));
   }
@@ -34,19 +34,19 @@ function validateAudio(value, reference, path = "") {
     const [min, max] = ranges[path] || (/^sequencer\.steps\[\d+\]\.note$/.test(path)
       ? [0, 24] : path.endsWith(".pan") ? [-1, 1] : [0, 1]);
     if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
-      throw new Error(`Nevaljana audio postavka: ${path}.`);
+      throw new Error(`Invalid audio setting: ${path}.`);
     }
     if ((path === "duration" || path === "bpm" || path === "sequencer.length" ||
         path === "synth.vco.octave" || path === "synth.vco.semitone" ||
         /^sequencer\.steps\[\d+\]\.note$/.test(path)) && !Number.isInteger(value)) {
-      throw new Error(`Postavka ${path} mora biti cijeli broj.`);
+      throw new Error(`Setting ${path} must be an integer.`);
     }
-    if (path === "fx.gate.division" && ![1, 2, 4].includes(value)) throw new Error("Nevaljan ritam gatea.");
-    if (path === "filter.slope" && ![-12, -24, -48].includes(value)) throw new Error("Nevaljan nagib filtera.");
+    if (path === "fx.gate.division" && ![1, 2, 4].includes(value)) throw new Error("Invalid gate rhythm.");
+    if (path === "filter.slope" && ![-12, -24, -48].includes(value)) throw new Error("Invalid filter slope.");
     return value;
   }
   if (typeof reference === "boolean") {
-    if (typeof value !== "boolean") throw new Error(`Nevaljana audio postavka: ${path}.`);
+    if (typeof value !== "boolean") throw new Error(`Invalid audio setting: ${path}.`);
     return value;
   }
   if (typeof reference === "string") {
@@ -57,13 +57,13 @@ function validateAudio(value, reference, path = "") {
       path === "synth.lfo.target" ? ["filter", "pitch"] :
       path === "patchbay.source" ? ["vco", "molecule", "both"] :
       path === "filter.type" ? ["lowpass", "highpass", "bandpass", "notch", "lowshelf", "highshelf", "peaking", "allpass"] : [];
-    if (!choices.includes(value)) throw new Error(`Nevaljana audio postavka: ${path}.`);
+    if (!choices.includes(value)) throw new Error(`Invalid audio setting: ${path}.`);
     return value;
   }
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.keys(value).some(key => !Object.hasOwn(reference, key)) ||
       Object.keys(reference).some(key => !Object.hasOwn(value, key))) {
-    throw new Error(`Nedostaju ili nisu valjane audio postavke: ${path || "audio"}.`);
+    throw new Error(`Missing or invalid audio settings: ${path || "audio"}.`);
   }
   return Object.fromEntries(Object.entries(reference).map(([key, child]) =>
     [key, validateAudio(value[key], child, path ? `${path}.${key}` : key)]));
@@ -73,16 +73,16 @@ export function validateProject(project) {
   if (!project || typeof project !== "object" || project.version !== 1 ||
       typeof project.formula !== "string" || project.formula.length > 2000 ||
       !(project.spectrumId === null || typeof project.spectrumId === "string")) {
-    throw new Error("Datoteka nije valjan Chem Beat Studio projekt verzije 1.");
+    throw new Error("File is not a valid Chem Music Studio live version 1 project.");
   }
   if (project.formula.trim()) parseFormula(project.formula);
   if (project.spectrumId !== null &&
       !/^(?:nist:[^/\\:]+\.jdx|custom:[a-f0-9]{64})$/i.test(project.spectrumId)) {
-    throw new Error("Nevaljan identifikator spektra u projektu.");
+    throw new Error("Invalid spectrum identifier in project.");
   }
   const audio = project.audio;
   if (!audio || typeof audio !== "object" || Array.isArray(audio)) {
-    throw new Error("Nedostaju audio postavke.");
+    throw new Error("Missing audio settings.");
   }
   const migratedAudio = { ...audio };
   if (!Object.hasOwn(migratedAudio, "mode")) migratedAudio.mode = initialAudioSettings.mode;

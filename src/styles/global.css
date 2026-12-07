@@ -205,7 +205,7 @@ nav { display: grid; gap: 5px; }
 .empty-state { text-align: center; padding: 60px 20px; }
 .empty-state p { margin: 12px 0; color: #9ca9be; }
 .library-list { display: grid; margin-top: 14px; gap: 5px; }
-.card > input[aria-label="Pretraži spektre"] { width: 100%; }
+.card > input[aria-label="Search spectra"] { width: 100%; }
 .library-item { display: flex; align-items: center; gap: 12px; text-align: left; background: #142132; padding: 10px 12px; }
 .library-item.selected { border-color: var(--mint); background: #16323a; }
 .library-symbol { color: var(--purple); font-size: 22px; }

@@ -24,26 +24,26 @@ BASE_URL = "https://webbook.nist.gov"
 USER_AGENT = "KemijskiSynth/1.0 (NIST Chemistry WebBook spectrum downloader)"
 
 MOLECULES = (
-    ("Aceton", "C3H6O", "acetone", "aceton.jdx"),
-    ("Etanol", "C2H6O", "ethanol", "etanol.jdx"),
-    ("Dimetil eter", "C2H6O", "dimethyl ether", "dimetil_eter.jdx"),
-    ("Octena kiselina", "C2H4O2", "acetic acid", "octena_kiselina.jdx"),
-    ("Metanol", "CH4O", "methanol", "metanol.jdx"),
-    ("Formaldehid", "CH2O", "formaldehyde", "formaldehid.jdx"),
-    ("Acetaldehid", "C2H4O", "acetaldehyde", "acetaldehid.jdx"),
-    ("Benzen", "C6H6", "benzene", "benzen.jdx"),
-    ("Toluen", "C7H8", "toluene", "toluen.jdx"),
-    ("Voda", "H2O", "water", "voda.jdx"),
-    ("Amonijak", "NH3", "ammonia", "amonijak.jdx"),
-    ("Metan", "CH4", "methane", "metan.jdx"),
-    ("Eten", "C2H4", "ethylene", "eten.jdx"),
-    ("Etin", "C2H2", "acetylene", "etin.jdx"),
-    ("Ugljikov dioksid", "CO2", "carbon dioxide", "ugljikov_dioksid.jdx"),
-    ("Ugljikov monoksid", "CO", "carbon monoxide", "ugljikov_monoksid.jdx"),
-    ("Dušikov dioksid", "NO2", "nitrogen dioxide", "dusikov_dioksid.jdx"),
-    ("Sumporov dioksid", "SO2", "sulfur dioxide", "sumporov_dioksid.jdx"),
-    ("Cikloheksan", "C6H12", "cyclohexane", "cikloheksan.jdx"),
-    ("Glukoza", "C6H12O6", "glucose", "glukoza.jdx"),
+    ("Acetone", "C3H6O", "acetone", "aceton.jdx"),
+    ("Ethanol", "C2H6O", "ethanol", "etanol.jdx"),
+    ("Dimethyl ether", "C2H6O", "dimethyl ether", "dimetil_eter.jdx"),
+    ("Acetic acid", "C2H4O2", "acetic acid", "octena_kiselina.jdx"),
+    ("Methanol", "CH4O", "methanol", "metanol.jdx"),
+    ("Formaldehyde", "CH2O", "formaldehyde", "formaldehid.jdx"),
+    ("Acetaldehyde", "C2H4O", "acetaldehyde", "acetaldehid.jdx"),
+    ("Benzene", "C6H6", "benzene", "benzen.jdx"),
+    ("Toluene", "C7H8", "toluene", "toluen.jdx"),
+    ("Water", "H2O", "water", "voda.jdx"),
+    ("Ammonia", "NH3", "ammonia", "amonijak.jdx"),
+    ("Methane", "CH4", "methane", "metan.jdx"),
+    ("Ethene", "C2H4", "ethylene", "eten.jdx"),
+    ("Ethyne", "C2H2", "acetylene", "etin.jdx"),
+    ("Carbon dioxide", "CO2", "carbon dioxide", "ugljikov_dioksid.jdx"),
+    ("Carbon monoxide", "CO", "carbon monoxide", "ugljikov_monoksid.jdx"),
+    ("Nitrogen dioxide", "NO2", "nitrogen dioxide", "dusikov_dioksid.jdx"),
+    ("Sulfur dioxide", "SO2", "sulfur dioxide", "sumporov_dioksid.jdx"),
+    ("Cyclohexane", "C6H12", "cyclohexane", "cikloheksan.jdx"),
+    ("Glucose", "C6H12O6", "glucose", "glukoza.jdx"),
 )
 
 REQUIRED_HEADERS = ("TITLE", "DATA TYPE", "XUNITS", "YUNITS", "XYDATA")
@@ -216,9 +216,9 @@ def load_previous_manifest() -> dict[str, dict[str, Any]]:
     except (OSError, json.JSONDecodeError):
         return {}
     return {
-        item["name"]: item
+        item["file_name"]: item
         for item in entries
-        if isinstance(item, dict) and isinstance(item.get("name"), str)
+        if isinstance(item, dict) and isinstance(item.get("file_name"), str)
     }
 
 
@@ -257,7 +257,7 @@ def process_molecule(
     if output_path.exists():
         valid, reason = validate_jcamp(output_path.read_bytes())
         if valid:
-            old = previous.get(name, {})
+            old = previous.get(file_name, {})
             entry = result_entry(
                 molecule,
                 cas_number=old.get("cas_number"),
@@ -417,78 +417,75 @@ def write_readme(entries: list[dict[str, Any]]) -> None:
     errors = [item for item in entries if item["status"] == "error"]
 
     lines = [
-        "# NIST IR spektri",
+        "# NIST IR spectra",
         "",
-        "Spektri su izvorne JCAMP-DX datoteke preuzete iz NIST Chemistry WebBooka. "
-        "Skripta ih ne generira niti mijenja njihov sadržaj.",
+        "The spectra are original JCAMP-DX files downloaded from the NIST Chemistry WebBook. "
+        "The script does not generate or modify their contents.",
         "",
-        "## Dostupni spektri",
+        "NIST permits copying and distributing its data with explicit attribution. "
+        "See the [NIST data license terms](https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications); "
+        "links to the original records are listed with each spectrum below. NIST does not endorse this project.",
+        "",
+        "## Available spectra",
         "",
     ]
     if downloaded:
         lines.extend(
             f"- {item['name']} ({item['formula']}, CAS {item['cas_number']}): "
-            f"`{item['file_name']}` — [NIST zapis]({item['record_url']})"
+            f"`{item['file_name']}` — [NIST record]({item['record_url']})"
             for item in downloaded
         )
     else:
-        lines.append("- Trenutačno nema valjanih preuzetih spektara.")
+        lines.append("- No valid downloaded spectra.")
 
-    lines.extend(["", "## Nedostupni spektri", ""])
+    lines.extend(["", "## Unavailable spectra", ""])
     if unavailable:
         lines.extend(
             f"- {item['name']} ({item['formula']}, CAS "
-            f"{item['cas_number'] or 'nije pronađen'}): {item['reason']}"
+            f"{item['cas_number'] or 'not found'}): {item['reason']}"
             for item in unavailable
         )
     else:
-        lines.append("- Nema.")
+        lines.append("- None.")
 
-    lines.extend(["", "## Pogreške preuzimanja", ""])
+    lines.extend(["", "## Download errors", ""])
     if errors:
         lines.extend(
             f"- {item['name']} ({item['formula']}): {item['reason']}"
             for item in errors
         )
     else:
-        lines.append("- Nema.")
+        lines.append("- None.")
 
     lines.extend(
         [
             "",
-            "## Ponovno preuzimanje",
+            "## Downloading again",
             "",
-            "Pokrenite `python3 download_spectra.py`. Postojeće valjane datoteke "
-            "se preskaču, a neispravne se pokušavaju ponovno preuzeti.",
+            "Run `python3 download_spectra.py`. Existing valid files are skipped; invalid files are downloaded again.",
             "",
-            "## Reprodukcija zvuka",
+            "## Legacy native application",
             "",
-            "Na macOS-u pokrenite `./run_native_synth.command` iz mape projekta "
-            "ili dvaput kliknite tu datoteku za izvornu SwiftUI desktop aplikaciju; "
-            "potreban je Swift compiler i `python3`. Odaberite molekulu i melodijski "
-            "ili vjerni način, ili kliknite atome u periodnom sustavu. **Sviraj / učitaj** "
-            "ponovno koristi valjan spremljeni zvuk i metapodatke i nakon zatvaranja "
-            "aplikacije; ako ih nema, zvuk se generira. Prvo puštanje nakon nadogradnje "
-            "treba generirati novi zapis: raniji WAV-ovi nemaju potrebne metapodatke "
-            "ili odvojene atomske slojeve. **Ponovno generiraj** prisilno stvara novi "
-            "zapis. Predmemorija je u `generated_audio/native_cache`; ranije WAV "
-            "datoteke ostaju netaknute.",
+            "On macOS, run `./run_native_synth.command` from the project folder or double-click it "
+            "to open the separate SwiftUI desktop application; it requires a Swift compiler and `python3`. "
+            "Select a molecule and melody or faithful mode, or click atoms in the periodic table. "
+            "The play/load control reuses valid cached audio and metadata even after the application closes, "
+            "or generates audio if none exists. The first playback after an upgrade must generate a new file "
+            "because earlier WAVs lack the required metadata or separate atomic layers. The regenerate control "
+            "forces a new file. The cache is in `generated_audio/native_cache`; older WAV files remain untouched.",
             "",
-            "Melodije se ponavljaju, BPM klizač ide od 0 do 300 (0 pauzira melodiju). "
-            "**STOP** zaustavlja sve zvukove i sprječava automatsko puštanje ako je "
-            "generiranje u tijeku. Za pojedini atom koristite njegovu tipku u odjeljku "
-            "„Trenutna reprodukcija”; ponovno puštanje vraća sve odabrane atome. "
-            "Zvukovi više atoma su odvojeni slojevi s ujednačenom sigurnom razinom; "
-            "vrlo visoke atomske frekvencije spuštaju se za oktave u čujno područje.",
+            "Melodies loop at 0–300 BPM (0 pauses the melody). Stop silences all sounds and prevents "
+            "automatic playback if generation is in progress. Use the individual atom button in the current "
+            "playback section to hear one atom; restarting restores all selected atoms. Multiple atoms are "
+            "separate layers at a uniform safe level; very high atomic frequencies are shifted down by octaves "
+            "into the audible range.",
             "",
-            "AudioEngine uživo obrađuje sve izvore: low-pass, high-pass, band-pass "
-            "i notch filter s cutoffom i širinom/rezonancijom, LFO, transpozicija, "
-            "ADSR cijelog zapisa, distortion, chorus, phaser, delay, reverb i trance "
-            "gate. Delay se može sinkronizirati s BPM-om (do 2 s), a gate radi u ritmu "
-            "BPM-a za sve izvore. Phaser je približni efekt s pomičnim notch filtrima; "
-            "gate se upravlja periodičnim ažuriranjem, a ne zasebnim analognim uređajem. "
-            "Obrada se čuje tijekom reprodukcije i ne zapisuje u WAV. Dodjele IR vrhova "
-            "elementima okvirne su, ne pojedinačna mjerenja atoma.",
+            "The native AudioEngine processes all sources live with low-pass, high-pass, band-pass and notch "
+            "filtering, LFO, transposition, ADSR, distortion, chorus, phaser, delay, reverb and trance gate. "
+            "Delay can sync to BPM (up to 2 s), and the gate follows BPM for all sources. Phaser approximates "
+            "moving notch filters; gate is controlled by periodic updates rather than a separate analog device. "
+            "Processing is heard during playback but not written to WAV. IR peak-to-element assignments are "
+            "approximate, not measurements of individual atoms.",
             "",
         ]
     )

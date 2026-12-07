@@ -57,15 +57,15 @@ export function voicePlan(counts, spectrum) {
 function validatePlan(plan, settings, sampleRate) {
   for (const [layer, voices] of Object.entries(plan)) {
     if (voices.length > (layer === "atoms" ? 128 : layer === "peaks" ? 16 : 36)) {
-      throw new Error("Previše zvučnih glasova.");
+      throw new Error("Too many audio voices.");
     }
     if (settings.layers[layer].enabled && voices.some(voice =>
       !Number.isFinite(voice.frequency) || voice.frequency <= 0 ||
       voice.frequency >= sampleRate / 2 || !Number.isFinite(voice.strength) ||
       voice.strength < 0 || voice.strength > 1)) {
       throw new Error(
-        `Sloj ${layer} sadrži frekvenciju izvan čujnog raspona audio uređaja ` +
-        `(Nyquist: ${(sampleRate / 2).toFixed(0)} Hz). Isključite sloj ili promijenite sastav.`
+        `Layer ${layer} contains a frequency outside the audio device range ` +
+        `(Nyquist: ${(sampleRate / 2).toFixed(0)} Hz). Disable the layer or change the composition.`
       );
     }
   }
@@ -112,8 +112,8 @@ function modularPatchError(settings) {
       !hasPatchCable(settings.patchbay.cables, "seq.gate", "env.gate") ||
       (hasVcoSource(settings) &&
         !hasPatchCable(settings.patchbay.cables, "seq.pitch", "vco.pitch"))) {
-    const pitch = hasVcoSource(settings) ? " i SEQ PITCH → VCO" : "";
-    return `Spojite audio put do OUTPUT, SEQ GATE → ADSR${pitch}.`;
+    const pitch = hasVcoSource(settings) ? " and SEQ PITCH → VCO" : "";
+    return `Connect an audio path to OUTPUT, SEQ GATE → ADSR${pitch}.`;
   }
   return "";
 }
@@ -802,8 +802,8 @@ export class AudioEngine {
     }
     if (sequence && !sequence.notes.some(note => note.enabled !== false)) {
       throw new Error(sequence.kind === "sequencer"
-        ? "Uključite barem jedan korak sekvencera."
-        : "Za melodiju uključite IR vrhove ili atome.");
+        ? "Enable at least one sequencer step."
+        : "Enable IR peaks or atoms for the melody.");
     }
     validatePlan(sequence && !modular ? { ...plan, [sequence.layer]: [] } : plan,
       settings, Tone.getContext().sampleRate);
@@ -816,7 +816,7 @@ export class AudioEngine {
       ((hasVcoSource(settings) && vcoSourceAudible(settings)) ||
         (hasMoleculeSource(settings) && moleculeSourceAudible(plan, settings)));
     if (!audibleVoices && !audibleSequence && !audibleModular) {
-      throw new Error("Nema uključenih zvučnih glasova. Odaberite atome ili valjani IR spektar.");
+      throw new Error("No audio voices enabled. Select atoms or a valid IR spectrum.");
     }
     this.stop();
     const currentGeneration = this.generation;
@@ -851,7 +851,7 @@ export class AudioEngine {
     await Tone.start();
     if (generation !== this.generation || previewGeneration !== this.previewGeneration) return;
     if (element.frequency >= Tone.getContext().sampleRate / 2) {
-      throw new Error(`${element.symbol}: ${element.frequency.toFixed(1)} Hz prelazi Nyquistovu granicu audio uređaja.`);
+      throw new Error(`${element.symbol}: ${element.frequency.toFixed(1)} Hz exceeds the audio device Nyquist limit.`);
     }
     if (this.previewGraph) disposeGraph(this.previewGraph);
     const graph = createGraph({
@@ -888,7 +888,7 @@ export class AudioEngine {
       ((hasVcoSource(settings) && vcoSourceAudible(settings)) ||
         (hasMoleculeSource(settings) && moleculeSourceAudible(plan, settings)));
     if (!audibleVoices && !audibleSequence && !audibleModular) {
-      throw new Error("Nema uključenih zvučnih glasova za izvoz.");
+      throw new Error("No audio voices enabled for export.");
     }
     const originalContext = Tone.getContext();
     try {

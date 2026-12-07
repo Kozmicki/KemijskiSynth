@@ -9,40 +9,59 @@ const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-package-"
 let app;
 try {
   app = await _electron.launch({
-    executablePath: path.resolve("release/mac/Chem Beat Studio.app/Contents/MacOS/Chem Beat Studio"),
+    executablePath: path.resolve("release/mac/Chem Music Studio live.app/Contents/MacOS/Chem Music Studio live"),
     args: [`--user-data-dir=${temporary}`],
     timeout: 60000,
   });
   const page = await app.firstWindow();
-  assert.equal(await page.title(), "Chem Beat Studio");
+  assert.equal(await page.title(), "Chem Music Studio live");
   assert.equal(await app.evaluate(({ app }) => app.getName()), "kemijski-synth");
+  assert.equal(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label), "Chem Music Studio live");
+  assert.ok(!(await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().items[0].submenu.items.map(item => item.label))).some(label => label.includes("kemijski-synth")));
   assert.equal(await realpath(await app.evaluate(({ app }) => app.getPath("userData"))),
     await realpath(temporary));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
-  await page.getByRole("button", { name: /Biblioteka/ }).click();
-  await page.getByLabel("Pretraži spektre").fill("aceton");
-  await page.getByRole("button", { name: /Aceton.*C3H6O/i }).click();
-  await page.getByRole("img", { name: "IR spektar Aceton" }).waitFor();
+  await page.getByRole("button", { name: /Library/ }).click();
+  await page.getByLabel("Search spectra").fill("aceton");
+  await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();
+  await page.getByRole("img", { name: "IR spectrum Acetone" }).waitFor();
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText("SVIRA", { exact: true }).waitFor();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
   await page.getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
   await page.getByRole("button", { name: "Acid preset" }).click();
   await page.getByRole("button", { name: /Play/ }).click();
-  await page.getByText(/Svira IR vrh .* cm⁻¹/).waitFor({ timeout: 10000 });
+  await page.getByText(/Playing IR peak .* cm⁻¹/).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
   const wav = path.join(temporary, "output.wav");
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
   }, wav);
-  await page.getByRole("button", { name: /Izvezi WAV/ }).click();
-  await page.getByText("WAV je izvezen.").waitFor({ timeout: 60000 });
+  await page.getByRole("button", { name: /Export WAV/ }).click();
+  await page.getByText("WAV exported.").waitFor({ timeout: 60000 });
   const bytes = await readFile(wav);
   assert.equal(bytes.subarray(0, 4).toString(), "RIFF");
   assert.ok(bytes.subarray(44).some(byte => byte !== 0));
   assert.notEqual(bytes.length, 44 + 44100 * 2 * 2 * 8);
+  const patch = path.join(temporary, "patch.json");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, patch);
+  await page.getByLabel("Play mode").selectOption("modular");
+  await page.getByRole("button", { name: "Randomize cables" }).click();
+  await page.getByRole("button", { name: "Save cable pattern" }).click();
+  await page.getByText("Cable pattern saved.").waitFor();
+  const pattern = JSON.parse(await readFile(patch, "utf8"));
+  assert.equal(pattern.format, "chem-music-studio-patch");
+  assert.ok(pattern.cables.length > 0);
+  await page.getByRole("button", { name: "Remove all cables" }).click();
+  await page.getByRole("button", { name: "Load cable pattern" }).click();
+  await page.getByText("Cable pattern loaded.").waitFor();
+  assert.equal(await page.locator(".patch-cable-list button").count(), pattern.cables.length);
   assert.deepEqual(errors, []);
   console.log("Pakirana macOS aplikacija: spektar, acid melodija, Play/Stop i WAV: OK");
 } finally {

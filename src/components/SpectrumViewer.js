@@ -10,7 +10,7 @@ export default function SpectrumViewer({ spectrum, onLibrary }) {
   const minY = useMemo(() => points.reduce((value, point) => Math.min(value, point[1]), Infinity), [points]);
   const maxY = useMemo(() => points.reduce((value, point) => Math.max(value, point[1]), -Infinity), [points]);
   if (!spectrum || !points.length || !range || first === last) {
-    return <section className="card empty-state"><h2>IR spektar</h2><p>Odaberite spektar za prikaz stvarnih podataka i vrhova.</p><button onClick={onLibrary}>Otvori biblioteku</button></section>;
+    return <section className="card empty-state"><h2>IR spectrum</h2><p>Select a spectrum to display measured data and peaks.</p><button onClick={onLibrary}>Open library</button></section>;
   }
   const [minX, maxX] = range;
   const left = 62, top = 18, width = 720, height = 220;
@@ -31,14 +31,14 @@ export default function SpectrumViewer({ spectrum, onLibrary }) {
     setClamped(center - span / 2, center + span / 2);
   }
   return <section className="card spectrum-card">
-    <div className="card-heading"><div><p className="eyebrow">IR ANALIZA / JCAMP-DX</p><h2>{spectrum.library.name}</h2>
-      <span className="muted">{spectrum.library.formula || spectrum.formula || "Formula nije navedena"} · {spectrum.title}</span></div>
-      <div className="button-group"><button aria-label="Umanji graf" onClick={() => zoom(1.7)}>−</button>
-        <button aria-label="Povećaj graf" onClick={() => zoom(0.6)}>+</button>
+    <div className="card-heading"><div><p className="eyebrow">IR ANALYSIS / JCAMP-DX</p><h2>{spectrum.library.name}</h2>
+      <span className="muted">{spectrum.library.formula || spectrum.formula || "Formula not specified"} · {spectrum.title}</span></div>
+      <div className="button-group"><button aria-label="Zoom out" onClick={() => zoom(1.7)}>−</button>
+        <button aria-label="Zoom in" onClick={() => zoom(0.6)}>+</button>
         <button onClick={() => setRange([first, last])}>Reset</button></div>
     </div>
     <div className="graph-wrap">
-      <svg viewBox="0 0 800 285" role="img" aria-label={`IR spektar ${spectrum.library.name}`}
+      <svg viewBox="0 0 800 285" role="img" aria-label={`IR spectrum ${spectrum.library.name}`}
         onPointerDown={event => { drag.current = { clientX: event.clientX, range }; event.currentTarget.setPointerCapture(event.pointerId); }}
         onPointerUp={() => { drag.current = null; }}
         onPointerMove={event => {
@@ -58,10 +58,10 @@ export default function SpectrumViewer({ spectrum, onLibrary }) {
           <circle key={peak.wavenumber} className="peak-marker" cx={x(peak.wavenumber)} cy={y(peak.intensity)} r="3.5">
             <title>{peak.wavenumber.toFixed(1)} cm⁻¹ · {peak.intensity.toPrecision(4)}</title>
           </circle>)}
-        <text className="axis-title" x={left + width / 2} y="280" textAnchor="middle">Valni broj (cm⁻¹)</text>
+        <text className="axis-title" x={left + width / 2} y="280" textAnchor="middle">Wavenumber (cm⁻¹)</text>
       </svg>
     </div>
-    <div className="graph-caption"><span>{spectrum.yLabel}</span><span>Pomicanje: povucite graf · Zum: + / −</span></div>
+    <div className="graph-caption"><span>{spectrum.yLabel}</span><span>Pan: drag the graph · Zoom: + / −</span></div>
     {spectrum.warning && <p className="warning">{spectrum.warning}</p>}
     <div className="peak-list">{spectrum.peaks.map(peak => <span key={peak.wavenumber}>
       <b>{peak.wavenumber.toFixed(1)}</b> cm⁻¹ <small>· {peak.intensity.toPrecision(3)}</small>

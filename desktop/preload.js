@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("kemijski", {
   importSpectrum: () => ipcRenderer.invoke("spectra:import"),
   saveProject: project => ipcRenderer.invoke("project:save", project),
   openProject: () => ipcRenderer.invoke("project:open"),
+  savePatchPattern: cables => ipcRenderer.invoke("patch:save", cables),
+  openPatchPattern: () => ipcRenderer.invoke("patch:open"),
   exportWav: bytes => ipcRenderer.invoke("audio:export", bytes),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   selectPython: () => ipcRenderer.invoke("settings:python"),

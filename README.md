@@ -1,56 +1,51 @@
-# Chem Beat Studio
+# Chem Music Studio live
 
-Desktop aplikacija za sonifikaciju kemijskih elemenata, molekulskih formula i stvarnih IR spektara. Postojeće Python, web i Swift aplikacije sačuvane su odvojeno.
+A desktop application for sonifying chemical elements, molecular formulas and measured IR spectra. The older Python, web and Swift applications remain separate.
 
-## Pokretanje na macOS-u
+## Getting started
 
-Potrebni su Node.js 22.12 ili noviji (preporučuje se aktualni LTS), npm i Python 3 dostupan kao `python3`. Na Windowsu aplikacija traži `python`; putanja se može odabrati u Postavkama. Python analiza koristi standardnu biblioteku.
+Install Node.js 22.12 or newer (the current LTS is recommended), npm and Python 3. The application looks for `python3` on macOS and Linux and `python` on Windows; choose another executable in Settings if necessary. Spectrum analysis uses the Python standard library.
 
 ```bash
-cd /Users/gluvicuko/Projekti/Python/KemijskiSynth
 npm install
 npm run dev
 ```
 
-Prvi instalacijski postupak preuzima Electron. Na Windowsu i Linuxu koristite vlastitu putanju do projekta.
+The first install downloads Electron.
 
-## Korištenje
+## Using the studio
 
-U Molekulama upišite formulu, uključujući zagrade, ili u periodnom sustavu odaberite atome. Klik na element dodaje jedan atom i kratko ga reproducira kroz trenutačni lanac efekata. U Biblioteci odaberite ili uvezite spektar. Studio upravlja s tri sloja, njihovim solo/glasnoćom/panoramom, omotnicom, filterom i efektima. Donja traka ima Play, Pauza, Stop, master, mute i izvoz WAV-a. Pauza zaustavlja tonove; Play ih ponovno pokreće od početka.
+Enter a molecular formula, including nested parentheses, or click elements in the periodic table to add and preview atoms. Select or import a JCAMP spectrum in the library. Mix Engine controls the three independent atomic, IR peak and IR background layers, including volume, pan and solo. The transport provides Play, Pause, Stop, master, mute and WAV export. Pause stops the sound; Play restarts the layers.
 
-Projekti su JSON datoteke. Spremaju formulu, identifikator spektra i postavke, ne zvuk niti sadržaj uvezenog spektra. Stariji projekti ostaju podržani. Za prijenos projekta na drugo računalo prvo ponovno uvezite isti vlastiti `.jdx`. WAV je stereo, 44,1 kHz, 16-bit; trajanje istodobnih slojeva podešava se u Postavkama.
+Projects are JSON files containing the formula, spectrum identifier and settings, not the audio or the imported spectrum itself. Older projects remain compatible. To transfer a project, import the same custom `.jdx` file on the destination computer. WAV export is stereo, 44.1 kHz, 16-bit. Set the duration of simultaneous layers in Settings.
 
-Atomski glasovi slijede `261.625565 × 2^((Z−1)/12)` Hz; IR vrhovi slijede `29979245800 × valni_broj / 2^37` Hz. Svaki atom ima zaseban oscilator. Najviše je 128 atomskih, 16 vršnih i 36 pozadinskih glasova. Ako frekvencija aktivnog sloja prelazi Nyquistovu granicu uređaja, reprodukcija prijavljuje pogrešku umjesto mijenjanja frekvencije. Isključite taj sloj ili promijenite sastav.
+Atomic frequencies are assigned as `261.625565 × 2^((Z−1)/12)` Hz and IR peak frequencies as `29979245800 × wavenumber / 2^37` Hz. Each atom has a separate oscillator. The limits are 128 atomic, 16 peak and 36 background voices. Frequencies exceeding the audio device's Nyquist limit are reported rather than silently changed; disable the layer or change the composition.
 
-U Studiju odaberite **Melodija** i pritisnite Play. Čujni IR vrhovi sviraju redom prema valnom broju; ako ih nema ili nisu čujni prema uključenim i Solo slojevima, svaki atom iz formule postaje jedan korak. Izvor melodije odabire se pri pokretanju: za promjenu izvora pritisnite Stop pa Play. Ostali čujni slojevi i dalje zvuče istodobno.
+**Melody** plays audible IR peaks in wavenumber order, or the formula's atoms if the peaks are unavailable or inaudible under the enabled and solo settings. Stop and press Play again to change its source. Other audible layers play simultaneously. Notes are mapped by octave and quantized to C minor (C3–C5): this is a musical interpretation, not a physical measurement. IR peaks cannot reliably be assigned to individual atoms. The melody loops at 0–300 BPM, two notes per beat; at 0 BPM its steps stop. A melody WAV contains one complete loop, requires BPM above zero and cannot exceed 60 seconds.
 
-Radi skladnijeg zvuka frekvencije se oktavno preslikavaju i zaokružuju na C-mol ljestvicu (C3–C5). To je glazbena interpretacija, ne fizičko mjerenje. Prikazuje se trenutni ton i pripadni atom ili IR valni broj; IR vrhovi nisu lažno pripisani pojedinim atomima. Atomska melodija označava aktivni element u periodnom sustavu.
+The **Acid preset** selects melody mode, a sawtooth, resonant low-pass and distortion, and solos the melody source. Its filter envelope, accent and slide trigger per melody note; enable the filter to hear its envelope. Effects are included in WAV export.
 
-Melodija se ponavlja brzinom 0–300 BPM, s dvije note po otkucaju. Na 0 BPM koraci ne sviraju; ostali istodobni slojevi mogu i dalje zvučati. WAV melodije sadrži jedan puni krug, pa mu trajanje ovisi o broju nota i tempu; za izvoz su potrebni BPM veći od 0 i trajanje do 60 sekundi.
+**Bass sequencer** offers 32 steps with notes, rests, accent and slide, plus rhythm patterns of 8, 16, 24 or 32 steps. VCO, sub, noise, LFO, portamento, a separate VCF envelope, filter, three-band EQ and effects work live and in WAV exports. TB-303-inspired and Mother-32-inspired presets are software interpretations, not exact analog replicas.
 
-Za acid zvuk pritisnite **Acid preset**: odabiru se melodija, pilasti val, rezonantni low-pass i distortion, a samo izvor melodije postavlja se na Solo. Podesite cutoff, rezonanciju, envelope amount, filter decay, accent i slide te dodajte chorus, phaser, delay, reverb ili trance gate. Acid omotnica filtera, accent i slide aktiviraju se po notama u melodijskom načinu; omotnica zahtijeva uključen filter. Efekti utječu i na WAV.
+## Modular rack and cable patterns
 
-Način **Bass sekvencer** donosi 32 koraka s notom, accentom i slideom po koraku, pulse/saw oscilator, sub-oscilator, bijeli/ružičasti/smeđi šum i LFO za pitch ili cutoff. Portamento omogućuje klizanje između nota, a zasebni VCF ADSR oblikuje cutoff svakog tona. Filter nudi više tipova i nagib do 48 dB/oct; tro-pojasni EQ i distortion, chorus, phaser, delay, reverb i trance gate rade uživo i u WAV izvozu. Dostupni su TB-303-inspired i Mother-32-inspired presetovi. To su softverske interpretacije, ne točne analogne replike; EQ i efekti dodatne su mogućnosti aplikacije, a ne ugrađene funkcije tih instrumenata.
+The modular patchbay places jacks alongside the controls for VCO, SUB, NOISE, LFO, sequencer, ADSR, filter, VCA, EQ, effects, output and Mix Engine layers. Double-click any knob to reset it. Drag an output to a compatible input, or click the output then the input; click a cable in the list to remove it. Select VCO, molecule or both as the source. Molecular layer outputs include their own volume and pan; `MOLECULE All layers out` supplies the sum.
 
-Način **Modularni rack** otvara patchbay s VCO, sub-oscilatorom, šumom, molekulskim izvorom, LFO-om, sekvencerom, mixerom, ADSR envelopeom, VCF-om, VCA-om i izlazom. Svaki modul ima fizički stilizirane potenciometre za relevantne parametre: VCO valni oblik, oktavu, semitone, fine ugađanje, širinu pulsa i razinu; VCF cutoff, rezonanciju, vrstu i nagib; VCA izlaznu razinu; LFO valni oblik, odredište, rate i depth; ADSR attack, decay, sustain i release. Glasnoća i panorama slojeva, EQ, distortion, chorus, phaser, delay, reverb, gate, master i tempo također imaju potenciometre. Dvoklik vraća svaki potenciometar na tvorničku vrijednost. Promjene se primjenjuju uživo, a ugađanje i razine spremaju se u projekt. Povlačite kabele između audio, CV i gate jackova ili odaberite jedan od 18 kabelskih patch preseta. Molekulski modul ima zasebne izlaze za atome, IR vrhove i IR pozadinu te dodatni izlaz njihova zbroja; svaki sloj može se zasebno spojiti i obraditi. Izvor se može postaviti na VCO, molekule ili oba istodobno; molekulski zvuk prolazi kroz isti envelope, filter, VCA i efekte kao modularni synth. Sekvencer nudi 16 gotovih ritamskih obrazaca duljine 8, 16, 24 ili 32 koraka, uz ručno uređivanje nota, pauza, accentova i slideova. Patchiranje, izvor i sekvencer spremaju se u projekt. Prekinut audio put ili Gate veza prijavljuju se prije reprodukcije i izvoza; VCO način rada zahtijeva i Pitch CV. Ovo je modularno softversko usmjeravanje i DSP obrada, ne fizičko modeliranje analognog Eurorack sklopa. Kemijski i IR načini ostaju dostupni odabirom drugog načina sviranja.
+Choose a built-in **Patch pattern**, **Randomize cables**, or save and load a cable pattern as a dedicated JSON file. These actions change **only cables**, never the source, knobs, effects, layers or sequencer. Duplicate built-in cable arrangements are shown once. Select a suitable source and enable the required layers, LFO or effects yourself; a connected but disabled module cannot produce modulation. Random patterns provide a valid audio route, gate and, for VCO sources, pitch connection, but cannot make muted or disabled sources audible. Changing cables during playback stops it; press Play again. Projects also continue to save the complete patch and source.
 
-U modularnom načinu Mix Engine nalazi se unutar patchbaya: izlazni jack svakog sloja nalazi se na njegovoj kartici, uz glasnoću i panoramu. Izlaz `MOLECULE All layers out` zasebno daje zbroj slojeva. Svaki zasebni izlaz prolazi kroz glasnoću i panoramu svojeg sloja. Za spajanje povucite kabel ili kliknite izlaz pa ulaz.
+Playback and export require an audio path to OUTPUT, SEQ GATE to ADSR and, when VCO is selected, SEQ PITCH to VCO. LFO and ADSR CV can target filter cutoff and resonance, VCA and master levels, the EQ bands and crossovers, distortion input drive and mix, chorus and phaser rate and mix, delay time/feedback/mix, reverb room/mix and gate depth. ADSR CV can also modulate LFO rate and its own ADSR parameters; LFO can target VCO pitch. ADSR self-modulation samples the previous envelope at note onset; the first note has no previous envelope. Modulation strength is fixed per destination rather than per cable, and LFO depth affects LFO modulation. Values are bounded to safe ranges; disabled effects remain disabled. Synced delay CV varies time around the synced value. Distortion drive CV changes the signal level before distortion, not its curve.
 
-U modularnom racku jackovi i postojeći potenciometri smješteni su zajedno na VCO, SUB, NOISE, ADSR, LFO, sekvenceru, filteru, VCA-u, EQ-u, efektima i izlazu. Preimenovanje aplikacije ne mijenja format starih projekata ni lokaciju korisničkih podataka.
+Tempo, LFO depth, chorus depth and other controls not listed above do not yet have CV inputs. LFO cannot currently modulate ADSR parameters or its own rate. This is software routing and DSP, not a physical analog Eurorack model.
 
-Prečaci su **Ctrl/Cmd+S** za spremanje, **Ctrl/Cmd+O** za otvaranje, **Ctrl/Cmd+N** za novi projekt i **Ctrl/Cmd+F** za uključivanje/isključivanje cijelog zaslona. Puni zaslon može se uključiti i gumbom u gornjoj traci; u modularnom načinu VCF se oblikuje patchiranjem ADSR CV izlaza.
+Shortcuts: **Ctrl/Cmd+S** save, **Ctrl/Cmd+O** open, **Ctrl/Cmd+N** new project, **Ctrl/Cmd+F** toggle fullscreen. Fullscreen is also available in the header. The internal application identity and user-data location remain unchanged by the display-name change.
 
-U modularnom patchbayu LFO i ADSR CV mogu se spojiti na cutoff i rezonanciju filtera, VCA, master, tri EQ pojasa i njihove prijelazne frekvencije, ulazni drive i mix distorzije, rate i mix chorusa i phasera, vrijeme, feedback i mix delaya, prostor i mix reverba te dubinu gatea. ADSR CV može modulirati i LFO rate te vlastite ADSR parametre; LFO se može spojiti na VCO pitch. ADSR parametri uzorkuju prethodnu vrijednost omotnice na početku svakog tona i primjenjuju je na novi ton; prvi ton počinje bez prethodne omotnice. Modulacija ima fiksnu jačinu po odredištu, bez zasebne kontrole po kabelu, a LFO depth utječe na LFO modulaciju. Vrijednosti novih ulaza za efekte i EQ prijelaze ograničene su na sigurne raspone; isključeni efekti ostaju isključeni. Kod sinkroniziranog delaya CV mijenja vrijeme oko sinkronizirane vrijednosti. Drive CV mijenja razinu signala prije distorzije, ne sam parametar njezine krivulje; distorzija mora biti uključena. Tempo, LFO depth, chorus depth i ostali potenciometri koji nisu navedeni još nemaju CV ulaze; LFO se još ne može spojiti na ADSR parametre ili vlastiti rate. Spajanje i odspajanje kabela tijekom reprodukcije zaustavlja zvuk: ponovno pritisnite Play.
+## Data and limitations
 
-React komponente koriste `.js` datoteke s JSX sintaksom koju obrađuje Vite; ne postoje `.jsx` datoteke u izvornom kodu.
+The [spectrum library](spectra/README.md) contains 18 measured NIST Chemistry WebBook spectra; sources and availability are recorded in the [manifest](spectra/manifest.json). Element data comes from PubChem via `periodic-table-data`. Representative isotope masses are not standard atomic weights.
 
-## Podaci i ograničenja
+The Python parser supports uncompressed `XYDATA=(X++(Y..Y))` and `PEAK TABLE`, factors, DELTAX and point counts. Micrometers are converted to cm⁻¹, transmittance to 1−T, and percentage transmittance to fractions first. Small out-of-range measurements remain displayed with a warning; audio strength is bounded to 0–1. Absorbance and supported absorption coefficients are normalized for audio. Background bands without measurements are silent, not fabricated. Unknown Y units are displayed without sonification. Compressed SQZ/DIF/DUP are unsupported and reported as errors. Peak tables do not represent complete spectra and have no background layer.
 
-Lokalna [biblioteka spektara](spectra/README.md) sadrži 18 stvarnih NIST Chemistry WebBook spektara; njihov izvor i status nalaze se u [manifestu](spectra/manifest.json). Aceton je u `spectra/aceton.jdx`; zasebna korijenska datoteka nije bila prisutna. Podaci o 118 elemenata dolaze iz PubChem podataka paketa `periodic-table-data`; dio naziva prikazan je na engleskom. Reprezentativne izotopske mase nisu standardne atomske težine.
-
-Python podržava nekomprimirane `XYDATA=(X++(Y..Y))` i `PEAK TABLE`, faktore, DELTAX i broj točaka. Mikrometri se pretvaraju u cm⁻¹, transmitancija u 1−T, a postotna transmitancija najprije u udio. Male vrijednosti izvan raspona mjerenja ostaju prikazane uz upozorenje; za audio se jačina ograničava na 0–1. Apsorbancija i podržani apsorpcijski koeficijenti normaliziraju se za audio. Područja bez mjernih točaka u pozadini su tiha, ne predstavljaju izmjerene vrijednosti. Nepoznate Y jedinice prikazuju se bez sonifikacije. Komprimirani SQZ/DIF/DUP nisu podržani i prijavljuju se kao pogreška. Tablica vrhova ne predstavlja puni spektar i zato nema pozadinski sloj.
-
-## Provjera i pakiranje
+## Testing and packaging
 
 ```bash
 npm test
@@ -59,8 +54,8 @@ npm run build
 npm run dist
 ```
 
-Desktop test pokreće stvarni Electron i privremeni Vite poslužitelj na portu 5173. `dist` izrađuje paket za trenutačni OS; za ostale platforme potrebni su odgovarajući alati i provjera na ciljnom sustavu. Python nije ugrađen u paket: instalirajte Python 3 ili ga odaberite u Postavkama. Struktura `resources/python-runtime` omogućuje kasnije dodavanje vlastitog Python runtimea. Paket bez Apple Developer certifikata nije potpisan ni notariziran te macOS može blokirati otvaranje.
+The desktop test runs Electron with a temporary Vite server on port 5173. Packaging targets the current OS; other platforms need their own tools and testing. Python is not bundled: install Python 3 or select it in Settings. `resources/python-runtime` allows a runtime to be added later. Builds without an Apple Developer certificate are unsigned and not notarized, so macOS may block them. React components use `.js` files with JSX handled by Vite.
 
-## Licenca
+## License
 
-Izvorni kod licenciran je pod MIT licencom; pogledajte [LICENSE](LICENSE). Uključeni IR spektri su podaci NIST Chemistry WebBooka, a ne dio MIT licence. NIST dopušta distribuciju svojih podataka uz izričitu atribuciju; izvori pojedinačnih spektara navedeni su u [spectra/README.md](spectra/README.md). NIST ne odobrava niti podupire ovaj projekt.
+Source code is licensed under the [MIT license](LICENSE). Included IR spectra are NIST Chemistry WebBook data, not part of the MIT license. NIST permits distribution with explicit attribution; individual sources are listed in [spectra/README.md](spectra/README.md). NIST does not endorse this project.

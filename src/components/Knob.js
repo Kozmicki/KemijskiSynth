@@ -20,7 +20,7 @@ export default function Knob({ label, value, min, max, step = 0.01, unit = "", d
   };
   return <label className={`knob-control${compact ? " compact" : ""}`}>
     {!compact && <span>{label}</span>}
-    <div className="knob-body" title="Dvoklik za zadanu vrijednost"
+    <div className="knob-body" title="Double-click to reset to default"
       onDoubleClick={reset} style={{ "--knob-angle": `${-135 + position * 270}deg` }}>
       <input className="knob-input" aria-label={label} type="range" min="0" max="1000" step={inputStep}
         value={Math.round(position * 1000)} onChange={change} />
