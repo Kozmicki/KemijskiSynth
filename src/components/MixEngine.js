@@ -36,7 +36,8 @@ export default function MixEngine({ audio, onAudio, spectrum, counts, renderJack
             format={v => v === 0 ? "Center" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "L" : "R"}`}
             onChange={v => setLayer(name, "pan", v)} />
         </div>
-        {renderJack && renderJack(`molecule.${name}.out`)}
+        {renderJack && <>{renderJack(`molecule.${name}.out`)}
+          {renderJack(`molecule.${name}.volume`)}{renderJack(`molecule.${name}.pan`)}</>}
       </div>;
     })}</div>
   </section>;

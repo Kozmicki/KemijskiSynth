@@ -3,7 +3,7 @@ import { atomVoices } from "./atomSounds.js";
 import { irVoices } from "./irSounds.js";
 import { backgroundVoices } from "./backgroundSound.js";
 import { melodyDuration, melodySequence, sequencerNote, sequencerSequence } from "./melody.js";
-import { hasModularAudioPath, hasPatchCable, initialPatchCables } from "./patchbay.js";
+import { hasModularAudioPath, hasPatchCable, initialPatchCables, legacyMixerChannels, mixerChannelCount } from "./patchbay.js";
 
 const initialSequencerSteps = [0, 0, 7, 0, 3, 0, 7, 10, 0, 0, 7, 0, 3, 0, 7, 5];
 
@@ -39,6 +39,9 @@ export const initialAudioSettings = {
   },
   drums: Object.fromEntries(["kick", "snare", "closedHat", "openHat"].map(name =>
     [name, Array(16).fill(false)])),
+  drumLevels: { kick: 1, snare: 1, closedHat: 1, openHat: 1 },
+  mixer: { channels: Array.from({ length: mixerChannelCount }, () => ({ gain: 1, level: 1, pan: 0 })),
+    gain: 1, level: 1, pan: 0 },
   layers: {
     atoms: { enabled: true, solo: false, volume: 0.7, pan: 0 },
     peaks: { enabled: true, solo: false, volume: 0.7, pan: 0 },
@@ -101,19 +104,26 @@ function vcoPitchRatio(settings) {
 
 function vcoSourceAudible(settings) {
   const cables = settings.patchbay.cables;
-  return (settings.synth.vco.level > 0 && hasPatchCable(cables, "vco.out", "mixer.in")) ||
-    (settings.modules.vco2.level > 0 && hasPatchCable(cables, "vco2.out", "mixer.in")) ||
-    (settings.synth.subLevel > 0 && hasPatchCable(cables, "sub.out", "mixer.in")) ||
-    (settings.synth.noiseLevel > 0 && hasPatchCable(cables, "noise.out", "mixer.in"));
+  const connected = from => cables.some(cable => cable.from === from &&
+    (cable.to === "mixer.in" || /^mixer\.ch\d+\.in$/.test(cable.to)));
+  const canOpen = (level, target) => level > 0 || cables.some(cable => cable.to === target);
+  return (canOpen(settings.synth.vco.level, "vco.level") && connected("vco.out")) ||
+    (canOpen(settings.modules.vco2.level, "vco2.level") && connected("vco2.out")) ||
+    (canOpen(settings.synth.subLevel, "sub.level") && connected("sub.out")) ||
+    (canOpen(settings.synth.noiseLevel, "noise.level") && connected("noise.out"));
 }
 
 function moleculeSourceAudible(plan, settings) {
   const cables = settings.patchbay.cables;
-  const aggregate = hasPatchCable(cables, "molecule.out", "mixer.in");
+  const connected = from => cables.some(cable => cable.from === from &&
+    (cable.to === "mixer.in" || /^mixer\.ch\d+\.in$/.test(cable.to)));
+  const aggregate = connected("molecule.out");
   return ["atoms", "peaks", "background"].some(layer => {
     const port = `molecule.${layer === "atoms" ? "atoms" : layer}.out`;
-    const connected = aggregate || hasPatchCable(cables, port, "mixer.in");
-    return connected && plan[layer].length > 0 && layerGain(settings, layer) > 0;
+    const config = settings.layers[layer];
+    const active = config.enabled && (!Object.values(settings.layers).some(item => item.enabled && item.solo) || config.solo);
+    return (aggregate || connected(port)) && plan[layer].length > 0 && active &&
+      (config.volume > 0 || cables.some(cable => cable.to === `molecule.${layer}.volume`));
   });
 }
 
@@ -123,8 +133,10 @@ function activeDrumGate(settings) {
 }
 
 function activeDrumAudio(settings) {
-  return hasPatchCable(settings.patchbay.cables, "drums.out", "output.in") &&
-    Object.values(settings.drums).some(steps => steps.some(Boolean));
+  const cables = settings.patchbay.cables;
+  const sumPath = hasModularAudioPath(cables, "drums.out");
+  return Object.entries(settings.drums).some(([name, steps]) =>
+    steps.some(Boolean) && (sumPath || hasModularAudioPath(cables, `drums.${name}.out`)));
 }
 
 function activeDrums(settings) {
@@ -366,7 +378,32 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const master = keep(new Tone.Gain(settings.muted ? 0 : settings.master * 0.65)).toDestination();
   const analyser = keep(new Tone.Analyser("fft", 64));
   master.connect(analyser);
-  const mixer = keep(new Tone.Gain());
+  const mixerBus = keep(new Tone.Gain());
+  const mixerGain = keep(new Tone.Gain(settings.mixer.gain));
+  const mixerPan = keep(new Tone.Panner({ pan: settings.mixer.pan, channelCount: 2 }));
+  const mixer = keep(new Tone.Gain(settings.mixer.level));
+  mixerBus.chain(mixerGain, mixerPan, mixer);
+  const createMeter = node => {
+    if (stopTime !== null) return null;
+    const meter = keep(new Tone.Meter({ normalRange: true, channelCount: 2 }));
+    node.connect(meter);
+    return meter;
+  };
+  const mixerMasterMeter = createMeter(mixer);
+  const activeMixerChannels = new Set(cables.flatMap(({ from, to }) => {
+    if (to === "mixer.in") return [legacyMixerChannels[from]];
+    const match = /^mixer\.ch(\d+)\.(?:in|gain|level|pan)$/.exec(to);
+    return match ? [Number(match[1]) - 1] : [];
+  }));
+  const mixerChannels = settings.mixer.channels.map((channel, index) => {
+    if (!activeMixerChannels.has(index)) return null;
+    const input = keep(new Tone.Gain(channel.gain));
+    const fader = keep(new Tone.Gain(channel.level));
+    const pan = keep(new Tone.Panner({ pan: channel.pan, channelCount: 2 }));
+    input.chain(fader, pan, mixerBus);
+    const meter = createMeter(pan);
+    return { input, fader, pan, meter };
+  });
   const envelope = keep(new Tone.AmplitudeEnvelope({
     attack: settings.attack, decay: settings.decay, sustain: settings.sustain, release: settings.release,
   }));
@@ -397,7 +434,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const vcaOutput = keep(new Tone.Gain(settings.synth.vca.level));
   vca.connect(vcaOutput);
   const outputLevel = keep(new Tone.Gain(1));
-  const drumBus = keep(new Tone.Gain(0.15));
+  const drumBus = keep(new Tone.Gain());
   const drums = {
     kick: keep(new Tone.MembraneSynth({ pitchDecay: 0.04, octaves: 5,
       envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 } })),
@@ -408,17 +445,57 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     openHat: keep(new Tone.NoiseSynth({ noise: { type: "white" },
       envelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.05 } })),
   };
-  for (const drum of Object.values(drums)) drum.connect(drumBus);
+  const drumOutputs = Object.fromEntries(Object.entries(drums).map(([name, drum]) => {
+    const output = keep(new Tone.Gain(settings.drumLevels[name] * 0.15));
+    drum.chain(output, drumBus);
+    return [name, output];
+  }));
   const eq = keep(new Tone.EQ3({ low: settings.eq.low, mid: settings.eq.mid, high: settings.eq.high,
     lowFrequency: settings.eq.lowFrequency, highFrequency: settings.eq.highFrequency }));
   const distortion = keep(new Tone.Distortion({ distortion: settings.fx.distortion.amount, wet: 0 }));
-  const chorus = keep(new Tone.Chorus({ frequency: settings.fx.chorus.rate, depth: settings.fx.chorus.depth, wet: 0 })).start(startTime);
+  let chorus = null;
+  let chorusInput;
+  let chorusOutput;
+  let chorusRate;
+  let chorusWet;
+  let chorusDepthGain = null;
+  if (cables.some(cable => cable.to === "chorus.depth")) {
+    chorusInput = keep(new Tone.Gain());
+    const split = keep(new Tone.Split());
+    const merge = keep(new Tone.Merge());
+    const crossfade = keep(new Tone.CrossFade(0));
+    chorusOutput = crossfade;
+    chorusWet = crossfade.fade;
+    chorusRate = keep(new Tone.Signal(settings.fx.chorus.rate));
+    chorusDepthGain = keep(new Tone.Signal(settings.fx.chorus.depth * 0.0035));
+    chorusInput.connect(crossfade.a);
+    chorusInput.connect(split);
+    merge.connect(crossfade.b);
+    for (let channel = 0; channel < 2; channel++) {
+      const delayNode = keep(new Tone.Delay({ delayTime: 0.0035, maxDelay: 0.01 }));
+      const modulation = keep(new Tone.LFO({ frequency: settings.fx.chorus.rate,
+        min: -1, max: 1, phase: channel * 180 }).start(startTime));
+      const modulationGain = keep(new Tone.Gain(0));
+      chorusRate.connect(modulation.frequency);
+      modulation.chain(modulationGain, delayNode.delayTime);
+      chorusDepthGain.connect(modulationGain.gain);
+      split.connect(delayNode, channel, 0);
+      delayNode.connect(merge, 0, channel);
+    }
+  } else {
+    chorus = keep(new Tone.Chorus({ frequency: settings.fx.chorus.rate, depth: settings.fx.chorus.depth, wet: 0 })).start(startTime);
+    chorusInput = chorus;
+    chorusOutput = chorus;
+    chorusRate = chorus.frequency;
+    chorusWet = chorus.wet;
+  }
   const phaser = keep(new Tone.Phaser({ frequency: settings.fx.phaser.rate, stages: 4, wet: 0 }));
   const delay = keep(new Tone.FeedbackDelay({ delayTime: settings.fx.delay.time, maxDelay: 2, wet: 0 }));
   const reverb = keep(new Tone.Freeverb({ roomSize: settings.fx.reverb.room, wet: 0 }));
   const gate = keep(new Tone.Tremolo({ frequency: settings.bpm / 60 * settings.fx.gate.division,
     type: "square", depth: settings.fx.gate.depth, spread: 0, wet: 0 })).start(startTime);
-  eq.chain(distortion, chorus, phaser, delay, reverb, gate, master);
+  eq.chain(distortion, chorusInput);
+  chorusOutput.chain(phaser, delay, reverb, gate, master);
   const oscillator = keep(new Tone.OmniOscillator({ frequency: sequence.notes[0].frequency, type: settings.waveform }));
   if (settings.waveform === "pulse") oscillator.width.value = settings.synth.pulseWidth * 2 - 1;
   const vcoGain = settings.patchbay.source === "both" ? 0.35 : 0.5;
@@ -436,19 +513,22 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const subGain = keep(new Tone.Gain(hasVcoSource(settings) ? settings.synth.subLevel * vcoGain : 0));
   subOscillator.connect(subGain);
   const noise = keep(new Tone.Noise(settings.synth.noiseType));
-  const noiseGain = keep(new Tone.Gain(settings.synth.noiseLevel * 0.1));
+  const noiseGain = keep(new Tone.Gain(hasVcoSource(settings) ? settings.synth.noiseLevel * 0.1 : 0));
   noise.connect(noiseGain);
   const moleculeBus = keep(new Tone.Gain());
   const moleculeLayerBuses = {};
   const moleculeSources = [];
   const moleculePanners = [];
+  const moleculeLevels = {};
   if (hasMoleculeSource(settings)) {
     for (const layer of ["atoms", "peaks", "background"]) {
       const voices = plan[layer].filter(voice => voice.frequency < Tone.getContext().sampleRate / 2);
       const total = voices.reduce((sum, voice) => sum + voice.strength, 0) || 1;
       const layerBus = keep(new Tone.Gain());
+      const layerLevel = keep(new Tone.Gain(layerGain(settings, layer)));
       const panner = keep(new Tone.Panner(settings.layers[layer].pan));
-      layerBus.chain(panner, moleculeBus);
+      layerBus.chain(layerLevel, panner, moleculeBus);
+      moleculeLevels[layer] = layerLevel;
       moleculeLayerBuses[layer] = panner;
       moleculePanners.push({ panner, layer });
       for (const voice of voices) {
@@ -471,32 +551,46 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     frequency: settings.modules[id].rate, type: settings.modules[id].waveform, min: -1, max: 1,
     amplitude: settings.modules[id].enabled ? 1 : 0,
   }).start(startTime))]));
-  const lfoFilterGain = keep(new Tone.Gain(Math.min(settings.synth.lfo.depth * 5000,
+  const lfoDepths = Object.fromEntries([["lfo", lfo], ...Object.entries(extraLfos)].map(([id, source]) => {
+    const gain = keep(new Tone.Gain(id === "lfo" ? settings.synth.lfo.depth : settings.modules[id].depth));
+    source.connect(gain);
+    return [id, gain];
+  }));
+  const lfoFilterGain = keep(new Tone.Gain(Math.min(5000,
     settings.filter.cutoff - 40, 18000 - settings.filter.cutoff)));
-  const lfoPitchGain = keep(new Tone.Gain(settings.synth.lfo.depth * 1200));
-  const lfoVcaGain = keep(new Tone.Gain(settings.synth.lfo.depth * 0.35));
+  const lfoPitchGain = keep(new Tone.Gain(1200));
+  const lfoVcaGain = keep(new Tone.Gain(0.35));
   if (settings.synth.lfo.enabled && hasPatchCable(cables, "lfo.cv", "vcf.cutoff")) {
-    lfo.connect(lfoFilterGain);
+    lfoDepths.lfo.connect(lfoFilterGain);
     lfoFilterGain.connect(filter.frequency);
   }
   if (settings.synth.lfo.enabled && hasPatchCable(cables, "lfo.cv", "vco.pitch")) {
-    lfo.connect(lfoPitchGain);
+    lfoDepths.lfo.connect(lfoPitchGain);
     lfoPitchGain.connect(oscillator.detune);
     lfoPitchGain.connect(subOscillator.detune);
   }
   if (settings.synth.lfo.enabled && hasPatchCable(cables, "lfo.cv", "vca.level")) {
-    lfo.connect(lfoVcaGain);
+    lfoDepths.lfo.connect(lfoVcaGain);
     lfoVcaGain.connect(vca.gain);
   }
   const envelopeCv = keep(new Tone.Envelope({
     attack: settings.attack, decay: settings.decay, sustain: settings.sustain, release: settings.release,
   }));
-  const cvSources = [["lfo.cv", lfo], ["lfo2.cv", extraLfos.lfo2], ["lfo3.cv", extraLfos.lfo3], ["env.cv", envelopeCv]];
+  const cvSources = [["lfo.cv", lfoDepths.lfo], ["lfo2.cv", lfoDepths.lfo2],
+    ["lfo3.cv", lfoDepths.lfo3], ["env.cv", envelopeCv]];
   const filterEnvelopeGain = keep(new Tone.Gain(settings.acid.amount * (18000 - settings.filter.cutoff)));
   if (hasPatchCable(cables, "env.cv", "vcf.cutoff")) {
     envelopeCv.chain(filterEnvelopeGain, filter.frequency);
   }
   if (hasPatchCable(cables, "env.cv", "vca.level")) envelopeCv.connect(vca.gain);
+  const acidEnvelope = keep(new Tone.Envelope({ attack: 0.005, decay: settings.acid.decay, sustain: 0, release: 0.005 }));
+  const acidGain = keep(new Tone.Gain(settings.acid.enabled && settings.filter.enabled
+    ? settings.acid.amount * (18000 - settings.filter.cutoff) : 0));
+  acidEnvelope.chain(acidGain, filter.frequency);
+  const vcfEnvelope = keep(new Tone.Envelope(settings.synth.filterEnvelope));
+  const vcfEnvelopeGain = keep(new Tone.Gain(settings.synth.filterEnvelope.enabled && settings.filter.enabled
+    ? settings.synth.filterEnvelope.amount * (18000 - settings.filter.cutoff) : 0));
+  vcfEnvelope.chain(vcfEnvelopeGain, filter.frequency);
 
   const effectCvGains = [];
   const connectEffectCv = (sourceId, source, targetId, target, amount) => {
@@ -521,17 +615,69 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   for (const [sourceId, source] of cvSources.filter(([id]) => id !== "env.cv")) {
     connectEffectCv(sourceId, source, "vco2.pitch", secondVco.detune, 1200);
   }
+  for (const [sourceId, source] of cvSources) {
+    for (const [id, oscillatorNode] of [["vco", oscillator], ["vco", subOscillator], ["vco2", secondVco]]) {
+      for (const [parameter, amount] of [["octave", 1200], ["semitone", 100], ["fine", 1]]) {
+        connectEffectCv(sourceId, source, `${id}.${parameter}`, oscillatorNode.detune, amount);
+      }
+    }
+  }
   let modulatedDistortion = null;
+  let distortionAmount = null;
   if (cables.some(cable => cable.to === "distortion.drive")) {
-    const drive = keep(new Tone.Gain(1));
-    modulatedDistortion = keep(new Tone.Distortion({ distortion: settings.fx.distortion.amount, wet: 1 }));
+    distortionAmount = keep(new Tone.Signal(settings.fx.distortion.amount));
+    modulatedDistortion = [];
     distortion.effectSend.disconnect();
-    distortion.effectSend.chain(drive, modulatedDistortion, distortion.effectReturn);
-    for (const [sourceId, source] of cvSources) connectEffectCv(sourceId, source, "distortion.drive", drive.gain, 0.45);
+    for (let index = 0; index <= 10; index++) {
+      const shape = keep(new Tone.Distortion({ distortion: index / 10, wet: 1 }));
+      const gain = keep(new Tone.Gain(0));
+      const weight = keep(new Tone.WaveShaper(value => Math.max(0, 1 - Math.abs(value * 10 - index)), 4097));
+      distortion.effectSend.chain(shape, gain, distortion.effectReturn);
+      distortionAmount.chain(weight, gain.gain);
+      modulatedDistortion.push(shape);
+    }
   }
 
   const boundedCv = [];
   const cvTargets = [
+    ...["lfo", "lfo2", "lfo3"].map(id =>
+      [`${id}.depth`, lfoDepths[id].gain, 0, 1,
+        s => id === "lfo" ? s.synth.lfo.depth : s.modules[id].depth]),
+    ...["lfo2", "lfo3"].map(id =>
+      [`${id}.rate`, extraLfos[id].frequency, 0.05, 20, s => s.modules[id].rate]),
+    ["vco.level", oscillatorGain.gain, 0, vcoGain, s => s.synth.vco.level * vcoGain, hasVcoSource],
+    ["vco2.level", secondVcoGain.gain, 0, vcoGain, s => s.modules.vco2.level * vcoGain, hasVcoSource],
+    ["sub.level", subGain.gain, 0, vcoGain, s => s.synth.subLevel * vcoGain, hasVcoSource],
+    ["noise.level", noiseGain.gain, 0, 0.1, s => s.synth.noiseLevel * 0.1, hasVcoSource],
+    ["acid.amount", filterEnvelopeGain.gain, 0, 17960,
+      s => s.acid.amount * (18000 - s.filter.cutoff)],
+    ["acid.amount", acidGain.gain, 0, 17960,
+      s => s.acid.amount * (18000 - s.filter.cutoff), s => s.acid.enabled && s.filter.enabled],
+    ["vcfEnvelope.amount", vcfEnvelopeGain.gain, 0, 17960,
+      s => s.synth.filterEnvelope.amount * (18000 - s.filter.cutoff),
+      s => s.synth.filterEnvelope.enabled && s.filter.enabled],
+    ...Object.entries(drumOutputs).map(([name, output]) =>
+      [`drums.${name}.level`, output.gain, 0, 0.15, s => s.drumLevels[name] * 0.15]),
+    ...mixerChannels.flatMap((channel, index) => channel ? [
+      [`mixer.ch${index + 1}.gain`, channel.input.gain, 0, 2, s => s.mixer.channels[index].gain],
+      [`mixer.ch${index + 1}.level`, channel.fader.gain, 0, 1, s => s.mixer.channels[index].level],
+      [`mixer.ch${index + 1}.pan`, channel.pan.pan, -1, 1, s => s.mixer.channels[index].pan],
+    ] : []),
+    ["mixer.master.gain", mixerGain.gain, 0, 2, s => s.mixer.gain],
+    ["mixer.master.level", mixer.gain, 0, 1, s => s.mixer.level],
+    ["mixer.master.pan", mixerPan.pan, -1, 1, s => s.mixer.pan],
+    ...Object.entries(moleculeLevels).flatMap(([name, level]) => [
+      [`molecule.${name}.volume`, level.gain, 0, 1, s => s.layers[name].volume,
+        s => s.layers[name].enabled && (!Object.values(s.layers).some(layer => layer.enabled && layer.solo) || s.layers[name].solo)],
+      [`molecule.${name}.pan`, moleculePanners.find(item => item.layer === name).panner.pan, -1, 1,
+        s => s.layers[name].pan],
+    ]),
+    ...(settings.waveform === "pulse" ? [
+      ["vco.pulseWidth", oscillator.width, -0.9, 0.9, s => s.synth.pulseWidth * 2 - 1],
+    ] : []),
+    ...(settings.modules.vco2.waveform === "pulse" ? [
+      ["vco2.pulseWidth", secondVco.width, -0.9, 0.9, s => s.modules.vco2.pulseWidth * 2 - 1],
+    ] : []),
     ...["vcf2", "vcf3"].flatMap(id => [
       [`${id}.cutoff`, extraFilters[id].node.frequency, 40, 18000, s => s.modules[id].cutoff],
       [`${id}.resonance`, extraFilters[id].node.Q, 0.1, 20, s => s.modules[id].q],
@@ -540,8 +686,11 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     ["eq.lowFrequency", eq.lowFrequency, 40, 950, s => s.eq.lowFrequency],
     ["eq.highFrequency", eq.highFrequency, 1000, 12000, s => s.eq.highFrequency],
     ["distortion.mix", distortion.wet, 0, 1, s => s.fx.distortion.mix, s => s.fx.distortion.enabled],
-    ["chorus.rate", chorus.frequency, 0.1, 8, s => s.fx.chorus.rate],
-    ["chorus.mix", chorus.wet, 0, 1, s => s.fx.chorus.mix, s => s.fx.chorus.enabled],
+    ...(distortionAmount ? [["distortion.drive", distortionAmount, 0, 1, s => s.fx.distortion.amount]] : []),
+    ["chorus.rate", chorusRate, 0.1, 8, s => s.fx.chorus.rate],
+    ["chorus.mix", chorusWet, 0, 1, s => s.fx.chorus.mix, s => s.fx.chorus.enabled],
+    ...(chorusDepthGain ? [["chorus.depth", chorusDepthGain, 0, 0.0035,
+      s => s.fx.chorus.depth * 0.0035]] : []),
     ["phaser.rate", phaser.frequency, 0.1, 8, s => s.fx.phaser.rate],
     ["phaser.mix", phaser.wet, 0, 1, s => s.fx.phaser.mix, s => s.fx.phaser.enabled],
     ["delay.time", delay.delayTime, 0.05, 1.95,
@@ -564,7 +713,10 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     base.chain(sum, shaper, target);
     const gains = sources.map(([sourceId, source]) => {
       const gain = keep(new Tone.Gain());
-      source.chain(gain, sum);
+      if (/^lfo[23]?\.(?:rate|depth)$/.test(id)) {
+        const delay = keep(new Tone.Delay({ delayTime: 0.01, maxDelay: 0.05 }));
+        source.chain(delay, gain, sum);
+      } else source.chain(gain, sum);
       return { sourceId, gain };
     });
     boundedCv.push({ target, min, max, value, enabled, base, gains });
@@ -575,15 +727,18 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     "molecule.atoms.out": moleculeLayerBuses.atoms,
     "molecule.peaks.out": moleculeLayerBuses.peaks,
     "molecule.background.out": moleculeLayerBuses.background,
-    "mixer.in": mixer, "mixer.out": mixer,
+    "mixer.out": mixer,
+    ...Object.fromEntries(mixerChannels.map((channel, index) => [`mixer.ch${index + 1}.in`, channel?.input])),
     "env.in": envelope, "env.out": envelope,
     "vcf.in": filterInput, "vcf.out": filterOutput,
     "vcf2.in": extraFilters.vcf2.input, "vcf2.out": extraFilters.vcf2.output,
     "vcf3.in": extraFilters.vcf3.input, "vcf3.out": extraFilters.vcf3.output,
     "vca.in": vca, "vca.out": vcaOutput, "output.in": outputLevel, "drums.out": drumBus,
+    ...Object.fromEntries(Object.entries(drumOutputs).map(([name, node]) => [`drums.${name}.out`, node])),
   };
   for (const { from, to } of cables) {
-    if (ports[from] && ports[to]) ports[from].connect(ports[to]);
+    const target = to === "mixer.in" ? mixerChannels[legacyMixerChannels[from]]?.input : ports[to];
+    if (ports[from] && target) ports[from].connect(target);
   }
   outputLevel.connect(eq);
   oscillator.start(startTime);
@@ -597,16 +752,89 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     noise.stop(stopTime);
   }
   const graph = {
-    modular: true, nodes, master, analyser, mixer, envelope, filter, filterInput, filterOutput,
-    dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, phaser, delay, reverb, gate,
+    modular: true, nodes, master, analyser, mixer, mixerGain, mixerPan, mixerChannels, mixerMasterMeter,
+    drumOutputs, envelope, filter, filterInput, filterOutput,
+    dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, chorusRate, chorusWet, chorusDepthGain,
+    phaser, delay, reverb, gate,
     oscillator, oscillatorGain, secondVco, secondVcoGain, extraFilters, extraLfos,
-    subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners,
+    subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners, moleculeLevels,
     plan,
-    lfo, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain, effectCvGains, boundedCv, modulatedDistortion,
+    lfo, lfoDepths, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain,
+    effectCvGains, boundedCv, distortionAmount, modulatedDistortion,
+    acidEnvelope, acidGain, vcfEnvelope, vcfEnvelopeGain,
     currentNoteFrequency: sequence.notes[0].frequency, settings, sequence, transport: null,
   };
   const transport = Tone.getTransport();
   transport.bpm.value = Math.max(1, settings.bpm);
+  const lfoIds = ["lfo", "lfo2", "lfo3"];
+  const sampledLfos = Object.fromEntries(lfoIds.map(id => [id, { phase: 0, depth: 0 }]));
+  let sampledTime = startTime;
+  const waveAt = (waveform, phase) => waveform === "sine" ? Math.sin(phase * 2 * Math.PI) :
+    waveform === "triangle" ? 2 / Math.PI * Math.asin(Math.sin(phase * 2 * Math.PI)) :
+    waveform === "square" ? (phase === 0 ? 0 : phase < 0.5 ? 1 : -1) :
+    phase < 0.5 ? 2 * phase : 2 * phase - 2;
+  const sampleSources = (time, current) => {
+    const configFor = id => id === "lfo" ? current.synth.lfo : current.modules[id];
+    const valuesAt = at => Object.fromEntries([
+      ["env.cv", envelopeCv.getValueAtTime(at)],
+      ...lfoIds.map(id => {
+        const config = configFor(id);
+        const state = sampledLfos[id];
+        return [`${id}.cv`, config.enabled ? waveAt(config.waveform, state.phase) * state.depth : 0];
+      }),
+    ]);
+    if (sampledTime === startTime) {
+      for (const id of lfoIds) sampledLfos[id].depth = configFor(id).depth;
+    }
+    while (sampledTime < time) {
+      const step = Math.min(0.01, time - sampledTime);
+      const values = valuesAt(sampledTime);
+      const modulation = target => cvSources.reduce((sum, [sourceId]) =>
+        sum + (hasPatchCable(cables, sourceId, target) ? values[sourceId] : 0), 0);
+      for (const id of lfoIds) {
+        const config = configFor(id);
+        const state = sampledLfos[id];
+        const rate = Math.max(0.05, Math.min(20, config.rate + 0.4 * 19.95 * modulation(`${id}.rate`)));
+        state.depth = Math.max(0, Math.min(1, config.depth + 0.4 * modulation(`${id}.depth`)));
+        state.phase = (state.phase + rate * step) % 1;
+      }
+      sampledTime += step;
+    }
+    return valuesAt(time);
+  };
+  const sampleControl = (target, base, min, max, time, current) => {
+    if (!cables.some(cable => cable.to === target)) return base;
+    const values = sampleSources(time, current);
+    const modulation = cvSources.reduce((sum, [sourceId]) =>
+      sum + (hasPatchCable(cables, sourceId, target) ? values[sourceId] : 0), 0);
+    return Math.max(min, Math.min(max, base + modulation * (max - min) * 0.25));
+  };
+  const triggerEnvelopes = (time, duration, velocity, current) => {
+    for (const parameter of ["attack", "decay", "sustain", "release"]) {
+      const max = parameter === "sustain" ? 1 : 3;
+      const min = parameter === "sustain" ? 0 : 0.01;
+      envelope[parameter] = sampleControl(`env.${parameter}`, current[parameter], min, max, time, current);
+      envelopeCv[parameter] = envelope[parameter];
+      vcfEnvelope[parameter] = sampleControl(`vcfEnvelope.${parameter}`,
+        current.synth.filterEnvelope[parameter], min, max, time, current);
+    }
+    envelope.triggerAttackRelease(duration, time, velocity);
+    envelopeCv.triggerAttackRelease(duration, time, velocity);
+    if (current.filter.enabled && current.synth.filterEnvelope.enabled) {
+      vcfEnvelope.triggerAttackRelease(duration, time, velocity);
+    }
+    if (current.filter.enabled && current.acid.enabled) {
+      acidEnvelope.decay = sampleControl("acid.decay", current.acid.decay, 0.03, 2, time, current);
+      acidEnvelope.triggerAttack(time, velocity);
+    }
+  };
+  const clockLoop = keep(new Tone.Loop(time => {
+    const current = graph.settings;
+    if (current.bpm === 0 || !cables.some(cable => cable.to === "tempo.bpm")) return;
+    const bpm = sampleControl("tempo.bpm", current.bpm, 1, 300, time, current);
+    transport.bpm.setValueAtTime(bpm, time);
+  }, "16n"));
+  clockLoop.start(0);
   let index = 0;
   const loop = keep(new Tone.Loop(time => {
     const current = graph.settings;
@@ -619,9 +847,10 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       index++;
       return;
     }
-    const interval = 30 / current.bpm;
+    const interval = 30 / transport.bpm.getValueAtTime(time);
     const accented = note.accent ?? index % 4 === 0;
-    const accentAmount = current.acid.enabled ? current.acid.accent : 0.35;
+    const accentAmount = current.acid.enabled
+      ? sampleControl("acid.accent", current.acid.accent, 0, 1, time, current) : 0.35;
     const velocity = Math.min(1, 0.65 * Math.max(0.12, note.strength) *
       (accented ? 1 + accentAmount : 1));
     const pitchConnected = hasPatchCable(current.patchbay.cables, "seq.pitch", "vco.pitch");
@@ -630,7 +859,9 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       graph.currentNoteFrequency = note.frequency;
       const previousFrequency = oscillator.frequency.getValueAtTime(time);
       oscillator.frequency.cancelScheduledValues(time);
-      const glideTime = note.slide ? interval * 0.5 : current.synth.portamento;
+      const glideTime = note.slide ? (current.acid.enabled
+        ? sampleControl("acid.slide", current.acid.slide, 0, 0.3, time, current) : interval * 0.5)
+        : sampleControl("vco.portamento", current.synth.portamento, 0, 0.5, time, current);
       if ((note.slide || glideTime > 0) && index > 0) {
         const slideTime = Math.min(glideTime, interval * 0.8);
         oscillator.frequency.setValueAtTime(previousFrequency, time);
@@ -648,15 +879,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       secondVco.frequency.setValueAtTime(note.frequency * 2 ** (octave + semitone / 12 + fine / 1200), time);
     }
     if (hasPatchCable(current.patchbay.cables, "seq.gate", "env.gate")) {
-      for (const parameter of ["attack", "decay", "sustain", "release"]) {
-        if (!hasPatchCable(cables, "env.cv", `env.${parameter}`)) continue;
-        const maximum = parameter === "sustain" ? 1 : 3;
-        const modulation = envelopeCv.getValueAtTime(time) * maximum * 0.25;
-        envelope[parameter] = Math.min(maximum, current[parameter] + modulation);
-        envelopeCv[parameter] = envelope[parameter];
-      }
-      envelope.triggerAttackRelease(interval * 0.8, time, velocity);
-      envelopeCv.triggerAttackRelease(interval * 0.8, time, velocity);
+      triggerEnvelopes(time, interval * 0.8, velocity, current);
     }
     if (onNote) {
       Tone.getDraw().schedule(() => {
@@ -676,8 +899,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       if (name === "kick") drum.triggerAttackRelease("C1", 0.05, time);
       else drum.triggerAttackRelease(0.03, time);
       if (hasPatchCable(cables, `drums.${name}.gate`, "env.gate")) {
-        envelope.triggerAttackRelease(15 / current.bpm * 0.8, time);
-        envelopeCv.triggerAttackRelease(15 / current.bpm * 0.8, time);
+        triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.8, 1, current);
       }
     }
   }, "16n"));
@@ -698,6 +920,19 @@ function applyModularSettings(graph, settings) {
     graph.envelopeCv.triggerRelease(time);
   }
   graph.settings = settings;
+  for (const [index, channel] of graph.mixerChannels.entries()) {
+    if (!channel) continue;
+    const values = settings.mixer.channels[index];
+    channel.input.gain.value = values.gain;
+    channel.fader.gain.value = values.level;
+    channel.pan.pan.value = values.pan;
+  }
+  graph.mixerGain.gain.value = settings.mixer.gain;
+  graph.mixer.gain.value = settings.mixer.level;
+  graph.mixerPan.pan.value = settings.mixer.pan;
+  for (const [name, output] of Object.entries(graph.drumOutputs)) {
+    output.gain.value = settings.drumLevels[name] * 0.15;
+  }
   validatePlan(hasMoleculeSource(settings) ? graph.plan
     : { atoms: [], peaks: [], background: [] }, settings, Tone.getContext().sampleRate);
   graph.master.gain.value = settings.muted ? 0 : settings.master * 0.65;
@@ -723,22 +958,25 @@ function applyModularSettings(graph, settings) {
   graph.eq.lowFrequency.value = settings.eq.lowFrequency;
   graph.eq.highFrequency.value = settings.eq.highFrequency;
   graph.distortion.distortion = settings.fx.distortion.amount;
-  if (graph.modulatedDistortion) graph.modulatedDistortion.distortion = settings.fx.distortion.amount;
+  if (graph.distortionAmount) graph.distortionAmount.value = settings.fx.distortion.amount;
   for (const { sourceId, targetId, gain, amount } of graph.effectCvGains) {
-    const base = targetId.startsWith("eq.") ? 10 ** (settings.eq[targetId.slice(3)] / 20)
+    const tuning = /^(vco2?)\.(octave|semitone|fine)$/.exec(targetId);
+    const tuningValue = tuning && (tuning[1] === "vco" ? settings.synth.vco : settings.modules.vco2)[tuning[2]];
+    const tuningRange = tuning && ({ octave: 3, semitone: 12, fine: 100 })[tuning[2]];
+    const base = tuning ? Math.max(0, Math.min(tuningRange - tuningValue, tuningValue + tuningRange,
+      tuning[2] === "octave" ? 1 : tuning[2] === "semitone" ? 3 : 100))
+      : targetId.startsWith("eq.") ? 10 ** (settings.eq[targetId.slice(3)] / 20)
       : targetId === "vcf.resonance" ? settings.filter.q
       : targetId === "output.level" ? (settings.muted ? 0 : settings.master * 0.65)
       : targetId === "vcf.cutoff" ? Math.min(1, (settings.filter.cutoff - 40) / 4000,
         (18000 - settings.filter.cutoff) / 4000) : 1;
-    const depth = sourceId === "lfo.cv" ? settings.synth.lfo.depth :
-      sourceId === "lfo2.cv" ? settings.modules.lfo2.depth :
-      sourceId === "lfo3.cv" ? settings.modules.lfo3.depth : 1;
-    gain.gain.value = amount * base * depth;
+    gain.gain.value = amount * base;
   }
   graph.distortion.wet.value = settings.fx.distortion.enabled ? settings.fx.distortion.mix : 0;
-  graph.chorus.frequency.value = settings.fx.chorus.rate;
-  graph.chorus.depth = settings.fx.chorus.depth;
-  graph.chorus.wet.value = settings.fx.chorus.enabled ? settings.fx.chorus.mix : 0;
+  graph.chorusRate.value = settings.fx.chorus.rate;
+  if (graph.chorus) graph.chorus.depth = settings.fx.chorus.depth;
+  if (graph.chorusDepthGain) graph.chorusDepthGain.value = settings.fx.chorus.depth * 0.0035;
+  graph.chorusWet.value = settings.fx.chorus.enabled ? settings.fx.chorus.mix : 0;
   graph.phaser.frequency.value = settings.fx.phaser.rate;
   graph.phaser.wet.value = settings.fx.phaser.enabled ? settings.fx.phaser.mix : 0;
   graph.delay.delayTime.value = settings.fx.delay.sync && settings.bpm > 0
@@ -753,15 +991,17 @@ function applyModularSettings(graph, settings) {
   graph.lfo.frequency.value = settings.synth.lfo.rate;
   graph.lfo.type = settings.synth.lfo.waveform;
   graph.lfo.amplitude.value = settings.synth.lfo.enabled ? 1 : 0;
+  graph.lfoDepths.lfo.gain.value = settings.synth.lfo.depth;
   for (const id of ["lfo2", "lfo3"]) {
     graph.extraLfos[id].frequency.value = settings.modules[id].rate;
     graph.extraLfos[id].type = settings.modules[id].waveform;
     graph.extraLfos[id].amplitude.value = settings.modules[id].enabled ? 1 : 0;
+    graph.lfoDepths[id].gain.value = settings.modules[id].depth;
   }
-  graph.lfoFilterGain.gain.value = Math.min(settings.synth.lfo.depth * 5000,
+  graph.lfoFilterGain.gain.value = Math.min(5000,
     settings.filter.cutoff - 40, 18000 - settings.filter.cutoff);
-  graph.lfoPitchGain.gain.value = settings.synth.lfo.depth * 1200;
-  graph.lfoVcaGain.gain.value = settings.synth.lfo.depth * 0.35;
+  graph.lfoPitchGain.gain.value = 1200;
+  graph.lfoVcaGain.gain.value = 0.35;
   const vcoGain = settings.patchbay.source === "both" ? 0.35 : 0.5;
   graph.oscillatorGain.gain.value = hasVcoSource(settings) ? vcoGain * settings.synth.vco.level : 0;
   graph.secondVcoGain.gain.value = hasVcoSource(settings) ? vcoGain * settings.modules.vco2.level : 0;
@@ -773,14 +1013,15 @@ function applyModularSettings(graph, settings) {
   graph.vca.gain.value = hasPatchCable(settings.patchbay.cables, "env.cv", "vca.level") ? 0 : 1;
   graph.vcaOutput.gain.value = settings.synth.vca.level;
   graph.noise.type = settings.synth.noiseType;
-  graph.noiseGain.gain.value = settings.synth.noiseLevel * 0.1;
+  graph.noiseGain.gain.value = hasVcoSource(settings) ? settings.synth.noiseLevel * 0.1 : 0;
   for (const source of graph.moleculeSources) {
-    source.gain.gain.value = source.base * layerGain(settings, source.layer);
+    source.gain.gain.value = source.base;
     source.oscillator.type = settings.waveform;
     if (settings.waveform === "pulse") source.oscillator.width.value = settings.synth.pulseWidth * 2 - 1;
   }
   for (const { panner, layer } of graph.moleculePanners) {
     panner.pan.value = settings.layers[layer].pan;
+    graph.moleculeLevels[layer].gain.value = layerGain(settings, layer);
   }
   graph.envelopeCv.attack = settings.attack;
   graph.envelopeCv.decay = settings.decay;
@@ -791,16 +1032,22 @@ function applyModularSettings(graph, settings) {
   graph.envelope.sustain = settings.sustain;
   graph.envelope.release = settings.release;
   graph.filterEnvelopeGain.gain.value = settings.acid.amount * (18000 - settings.filter.cutoff);
+  graph.acidEnvelope.decay = settings.acid.decay;
+  graph.acidGain.gain.value = settings.acid.enabled && settings.filter.enabled
+    ? settings.acid.amount * (18000 - settings.filter.cutoff) : 0;
+  graph.vcfEnvelope.attack = settings.synth.filterEnvelope.attack;
+  graph.vcfEnvelope.decay = settings.synth.filterEnvelope.decay;
+  graph.vcfEnvelope.sustain = settings.synth.filterEnvelope.sustain;
+  graph.vcfEnvelope.release = settings.synth.filterEnvelope.release;
+  graph.vcfEnvelopeGain.gain.value = settings.synth.filterEnvelope.enabled && settings.filter.enabled
+    ? settings.synth.filterEnvelope.amount * (18000 - settings.filter.cutoff) : 0;
   for (const route of graph.boundedCv) {
     const active = !route.enabled || route.enabled(settings);
     const value = active ? route.value(settings) : 0;
     route.target.value = 0;
     route.base.value = (value - route.min) / (route.max - route.min) / 2 - 0.25;
     for (const { sourceId, gain } of route.gains) {
-      const depth = sourceId === "lfo.cv" ? settings.synth.lfo.depth :
-        sourceId === "lfo2.cv" ? settings.modules.lfo2.depth :
-        sourceId === "lfo3.cv" ? settings.modules.lfo3.depth : 1;
-      gain.gain.value = active ? 0.2 * depth : 0;
+      gain.gain.value = active ? 0.2 : 0;
     }
   }
   if (graph.transport) graph.transport.bpm.value = Math.max(1, settings.bpm);
@@ -918,6 +1165,13 @@ export class AudioEngine {
 
   spectrum() {
     return (this.graph || this.previewGraph)?.analyser.getValue() || null;
+  }
+
+  mixerLevels() {
+    if (!this.graph?.modular) return null;
+    const level = meter => meter ? Math.max(...meter.getValue()) : 0;
+    return { channels: this.graph.mixerChannels.map(channel => level(channel?.meter)),
+      master: level(this.graph.mixerMasterMeter) };
   }
 
   async play(counts, spectrum, settings, onNote = null) {

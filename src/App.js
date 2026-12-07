@@ -61,6 +61,10 @@ export default function App() {
     const patchSourceChanged = next.patchbay.source !== audio.patchbay.source;
     if (next.mode !== audio.mode || next.synth.lfo.target !== audio.synth.lfo.target ||
         next.synth.lfo.enabled !== audio.synth.lfo.enabled ||
+        (next.mode === "modular" && ((next.waveform !== audio.waveform &&
+          next.patchbay.cables.some(cable => cable.to === "vco.pulseWidth")) ||
+          (next.modules.vco2.waveform !== audio.modules.vco2.waveform &&
+          next.patchbay.cables.some(cable => cable.to === "vco2.pulseWidth")))) ||
         (["sequencer", "modular"].includes(next.mode) && next.sequencer.length !== audio.sequencer.length) ||
         (next.mode === "modular" && (patchChanged || patchSourceChanged))) stopAll();
     const source = engine.current.graph?.sequence?.layer;
@@ -248,7 +252,8 @@ export default function App() {
             <h2>Molecules you can hear.</h2><p>Build a composition, load a measured IR spectrum and shape its sound.</p></div>
             <button onClick={() => setPage("library")}>Explore spectra ↗</button></div>
           <div className="two-columns">{editor}{info}</div>
-          <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts} currentNote={currentNote} />
+          <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts}
+            currentNote={currentNote} getMixerLevels={() => engine.current.mixerLevels()} />
           {spectrum && <SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />}
         </>}
         {page === "elements" && <><PeriodicTable counts={parsed.counts} selected={selectedElement} currentNote={currentNote} onElement={chooseElement} />{editor}</>}

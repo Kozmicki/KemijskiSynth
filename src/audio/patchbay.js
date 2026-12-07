@@ -1,3 +1,38 @@
+export const mixerChannelCount = 16;
+export const legacyMixerChannels = {
+  "vco.out": 0, "vco2.out": 1, "sub.out": 2, "noise.out": 3,
+  "molecule.atoms.out": 4, "molecule.peaks.out": 5, "molecule.background.out": 6,
+  "molecule.out": 7,
+};
+const mixerInputs = Array.from({ length: mixerChannelCount }, (_, index) => `mixer.ch${index + 1}.in`);
+const mixerSources = [...Object.keys(legacyMixerChannels), "drums.out",
+  ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.out`),
+  "vcf.out", "vcf2.out", "vcf3.out", "vca.out"];
+const extraCvPorts = [
+  ...["vco", "vco2"].flatMap(id => ["octave", "semitone", "fine", "level", "pulseWidth"]
+    .map(name => ({ id: `${id}.${name}`, module: id.toUpperCase(), label: `${name} CV` }))),
+  ...["sub", "noise"].map(id => ({ id: `${id}.level`, module: id.toUpperCase(), label: "Level CV" })),
+  { id: "chorus.depth", module: "CHORUS", label: "Depth CV" },
+  { id: "tempo.bpm", module: "TEMPO", label: "Tempo CV" },
+  { id: "vco.portamento", module: "VCO", label: "Portamento CV" },
+  ...["amount", "decay", "accent", "slide"].map(name =>
+    ({ id: `acid.${name}`, module: "ACID", label: `${name} CV` })),
+  ...["amount", "attack", "decay", "sustain", "release"].map(name =>
+    ({ id: `vcfEnvelope.${name}`, module: "VCF ENVELOPE", label: `${name} CV` })),
+  ...["lfo", "lfo2", "lfo3"].flatMap(id => (id === "lfo" ? ["depth"] : ["rate", "depth"])
+    .map(name => ({ id: `${id}.${name}`, module: id.toUpperCase(), label: `${name} CV` }))),
+  ...["atoms", "peaks", "background"].flatMap(id => ["volume", "pan"]
+    .map(name => ({ id: `molecule.${id}.${name}`, module: "MOLECULE", label: `${id} ${name} CV` }))),
+  ...["kick", "snare", "closedHat", "openHat"].map(id =>
+    ({ id: `drums.${id}.level`, module: "DRUMS", label: `${id} level CV` })),
+  ...Array.from({ length: mixerChannelCount }, (_, index) =>
+    ["gain", "level", "pan"].map(name => ({
+      id: `mixer.ch${index + 1}.${name}`, module: "MIXER", label: `Channel ${index + 1} ${name} CV`,
+    }))).flat(),
+  ...["gain", "level", "pan"].map(name =>
+    ({ id: `mixer.master.${name}`, module: "MIXER", label: `Master ${name} CV` })),
+];
+
 export const patchPorts = [
   { id: "vco.out", module: "VCO", label: "Audio out", direction: "output", type: "audio" },
   { id: "vco.pitch", module: "VCO", label: "1V/oct", direction: "input", type: "cv" },
@@ -13,6 +48,10 @@ export const patchPorts = [
   { id: "seq.gate", module: "SEQ", label: "Gate out", direction: "output", type: "gate" },
   { id: "mixer.in", module: "MIXER", label: "Audio in", direction: "input", type: "audio" },
   { id: "mixer.out", module: "MIXER", label: "Audio out", direction: "output", type: "audio" },
+  ...mixerInputs.map((id, index) => ({
+    id, module: "MIXER", label: `Channel ${index + 1} audio`, direction: "input", type: "audio",
+  })),
+  ...extraCvPorts.map(port => ({ ...port, direction: "input", type: "cv" })),
   { id: "env.in", module: "ADSR", label: "Audio in", direction: "input", type: "audio" },
   { id: "env.out", module: "ADSR", label: "Audio out", direction: "output", type: "audio" },
   { id: "env.cv", module: "ADSR", label: "CV out", direction: "output", type: "cv" },
@@ -52,6 +91,9 @@ export const patchPorts = [
   { id: "drums.out", module: "DRUMS", label: "Audio out", direction: "output", type: "audio" },
   ...Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) => ({
     id: `drums.${name}.gate`, module: "DRUMS", label: `${label} gate`, direction: "output", type: "gate",
+  })),
+  ...Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) => ({
+    id: `drums.${name}.out`, module: "DRUMS", label: `${label} audio`, direction: "output", type: "audio",
   })),
   ...["lfo2", "lfo3"].map(id =>
     ({ id: `${id}.cv`, module: id.toUpperCase(), label: "CV out", direction: "output", type: "cv" })),
@@ -96,10 +138,19 @@ const allowedConnections = new Set([
       "reverb.room", "reverb.mix", "gate.depth"].map(target => `${source}>${target}`)),
   "lfo.cv>vco2.pitch",
   "drums.out>output.in",
+  ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.out>output.in`),
+  ...mixerSources.flatMap(source => mixerInputs.map(target => `${source}>${target}`)),
+  "mixer.out>output.in",
+  ...["lfo.cv", "lfo2.cv", "lfo3.cv", "env.cv"].flatMap(source =>
+    extraCvPorts.map(target => `${source}>${target.id}`)),
+  ...["lfo.cv", "lfo2.cv", "lfo3.cv"].map(source => `${source}>lfo.rate`),
+  ...["lfo.cv", "lfo2.cv", "lfo3.cv"].flatMap(source =>
+    ["attack", "decay", "sustain", "release"].map(parameter => `${source}>env.${parameter}`)),
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.gate>env.gate`),
 ]);
 const throughModules = {
   "mixer.in": "mixer.out",
+  ...Object.fromEntries(mixerInputs.map(input => [input, "mixer.out"])),
   "env.in": "env.out",
   "vcf.in": "vcf.out",
   "vcf2.in": "vcf2.out",
@@ -271,7 +322,7 @@ export function validatePatchCables(cables) {
   }
   const seen = new Set();
   const inputCounts = new Map();
-  return cables.map(cable => {
+  const validated = cables.map(cable => {
     if (!cable || typeof cable !== "object" || Array.isArray(cable) ||
         Object.keys(cable).length !== 2 ||
         typeof cable.from !== "string" || typeof cable.to !== "string") {
@@ -290,6 +341,25 @@ export function validatePatchCables(cables) {
     inputCounts.set(cable.to, count);
     return { from: cable.from, to: cable.to };
   });
+  const routes = new Map();
+  for (const [from, to] of Object.entries(throughModules)) routes.set(from, [to]);
+  for (const { from, to } of validated) {
+    if (portById.get(from).type !== "audio") continue;
+    if (!routes.has(from)) routes.set(from, []);
+    routes.get(from).push(to);
+  }
+  const active = new Set();
+  const finished = new Set();
+  const visit = node => {
+    if (active.has(node)) throw new Error("Audio feedback loops are not allowed.");
+    if (finished.has(node)) return;
+    active.add(node);
+    for (const next of routes.get(node) || []) visit(next);
+    active.delete(node);
+    finished.add(node);
+  };
+  for (const node of routes.keys()) visit(node);
+  return validated;
 }
 
 export function hasModularAudioPath(cables, source = "all") {
@@ -303,7 +373,7 @@ export function hasModularAudioPath(cables, source = "all") {
   const vcoSources = ["vco.out", "vco2.out", "sub.out", "noise.out"];
   const moleculeSources = ["molecule.out",
     "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"];
-  const pending = source === "vco" ? vcoSources :
+  const pending = source.startsWith("drums.") ? [source] : source === "vco" ? vcoSources :
     source === "molecule" ? moleculeSources :
       [...vcoSources, ...moleculeSources];
   const visited = new Set();

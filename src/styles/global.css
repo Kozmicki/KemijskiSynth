@@ -140,10 +140,24 @@ nav { display: grid; gap: 5px; }
 .patch-mix-engine { position: relative; z-index: 2; padding: 10px 8px; }
 .patch-mix-engine .layer-card .patch-port-row { margin-top: 16px; padding-top: 8px; border-top: 1px solid #39465e; height: 34px; }
 .patch-rack-controls { position: relative; z-index: 2; display: grid; gap: 18px; padding: 10px 8px; }
-.drum-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; margin: 8px 0; }
+.drum-row { display: grid; grid-template-columns: 85px 76px minmax(0, 1fr) 130px; align-items: center; gap: 8px; margin: 8px 0; }
+.drum-row .rack-jacks { display: block; margin: 0; padding: 0; border: 0; }
 .drum-steps { display: grid; grid-template-columns: repeat(16, minmax(28px, 1fr)); gap: 3px; }
 .drum-step { padding: 6px 2px; font-size: 10px; }
 .drum-step.enabled { background: var(--gold); color: #17202d; }
+.mixer-scroll { overflow-x: auto; }
+.mixer-strips { display: flex; gap: 5px; width: max-content; }
+.mixer-strip { width: 106px; padding: 9px 5px; border: 1px solid #35485b; border-radius: 8px; background: #111d2a; text-align: center; }
+.mixer-strip strong { color: var(--gold); font-size: 11px; }
+.mixer-strip .patch-port-row { justify-content: center; font-size: 9px; }
+.mixer-strip .knob-control { margin-top: 5px; }
+.mixer-strip output { font-size: 10px; }
+.mixer-master { width: 120px; border-color: #b89a5c; }
+.mixer-fader-row { height: 145px; display: flex; justify-content: center; gap: 8px; margin: 12px 0; }
+.mixer-fader { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 145px; }
+.mixer-meter { position: relative; width: 12px; height: 145px; overflow: hidden; border-radius: 3px; background: #0a1018; border: 1px solid #344858; }
+.mixer-meter span { position: absolute; inset: auto 0 0; height: calc(var(--level, 0) * 100%); background: linear-gradient(to top, #46d3a6 0%, #d7ce5d 75%, #ed706d 100%); }
+.mixer-master .mixer-meter { margin: 12px auto; }
 .patch-rack-controls .synth-voice-grid > .card {
   background: transparent; border: 0; box-shadow: none; padding: 8px 0;
 }

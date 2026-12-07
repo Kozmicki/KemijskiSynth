@@ -187,6 +187,86 @@ try {
       }
       return total / ((right.length - 44) / 2);
     };
+    const mixed = structuredClone(cvBase);
+    mixed.fx.distortion.enabled = false;
+    mixed.patchbay.cables = mixed.patchbay.cables.filter(cable =>
+      cable.to !== "mixer.in" || cable.from === "vco.out");
+    mixed.patchbay.cables.find(cable => cable.from === "vco.out").to = "mixer.ch16.in";
+    const mixerPlain = await engine.exportWav({}, null, mixed);
+    mixed.mixer.channels[15].level = 0;
+    results.mixerFaderSilent = !(await engine.exportWav({}, null, mixed)).slice(44).some(Boolean);
+    mixed.mixer.channels[15].level = 1;
+    mixed.mixer.gain = 0;
+    results.mixerMasterSilent = !(await engine.exportWav({}, null, mixed)).slice(44).some(Boolean);
+    mixed.mixer.gain = 1;
+    mixed.mixer.channels[15].pan = -1;
+    const panned = await engine.exportWav({}, null, mixed);
+    const panData = new DataView(panned.buffer, panned.byteOffset);
+    let leftSum = 0, rightSum = 0;
+    for (let offset = 44; offset < panned.length; offset += 4) {
+      leftSum += Math.abs(panData.getInt16(offset, true));
+      rightSum += Math.abs(panData.getInt16(offset + 2, true));
+    }
+    results.mixerPan = { leftSum, rightSum };
+    mixed.mixer.channels[15].pan = 0;
+    results.mixerCv = {};
+    for (const to of ["mixer.ch16.gain", "mixer.ch16.level", "mixer.ch16.pan",
+      "mixer.master.gain", "mixer.master.level", "mixer.master.pan",
+      "vco.octave", "vco.semitone", "vco.fine", "vco.level"]) {
+      const patched = structuredClone(mixed);
+      patched.patchbay.cables.push({ from: "lfo.cv", to });
+      results.mixerCv[to] = meanDifference(mixerPlain, await engine.exportWav({}, null, patched));
+    }
+    const chorusDepth = structuredClone(mixed);
+    chorusDepth.fx.chorus.enabled = true;
+    chorusDepth.fx.chorus.mix = 1;
+    chorusDepth.patchbay.cables.push({ from: "lfo.cv", to: "chorus.depth" });
+    const chorusModulated = await engine.exportWav({}, null, chorusDepth);
+    chorusDepth.synth.lfo.depth = 0;
+    results.chorusDepthCv = meanDifference(chorusModulated, await engine.exportWav({}, null, chorusDepth));
+    const eventCv = structuredClone(mixed);
+    eventCv.bpm = 120;
+    eventCv.synth.lfo.rate = 1.3;
+    eventCv.sequencer.steps.forEach((step, index) => {
+      step.enabled = index < 8;
+      step.accent = true;
+      step.slide = true;
+    });
+    eventCv.filter = { enabled: true, type: "lowpass", cutoff: 900, q: 4, slope: -24 };
+    eventCv.acid = { enabled: true, amount: 0.55, decay: 0.25, accent: 0.45, slide: 0.1 };
+    eventCv.synth.filterEnvelope = { enabled: true, amount: 0.65,
+      attack: 0.05, decay: 0.25, sustain: 0.3, release: 0.1 };
+    const eventPlain = await engine.exportWav({}, null, eventCv);
+    results.eventCv = {};
+    for (const to of ["tempo.bpm", "env.attack", "env.decay", "env.sustain", "env.release",
+      "acid.amount", "acid.decay", "acid.accent", "acid.slide", "vcfEnvelope.amount",
+      "vcfEnvelope.attack", "vcfEnvelope.decay", "vcfEnvelope.sustain", "vcfEnvelope.release"]) {
+      const patched = structuredClone(eventCv);
+      patched.patchbay.cables.push({ from: "lfo.cv", to });
+      results.eventCv[to] = meanDifference(eventPlain, await engine.exportWav({}, null, patched));
+    }
+    const portamentoBase = structuredClone(eventCv);
+    portamentoBase.sequencer.steps.forEach(step => { step.slide = false; });
+    const noPortamento = await engine.exportWav({}, null, portamentoBase);
+    portamentoBase.patchbay.cables.push({ from: "lfo.cv", to: "vco.portamento" });
+    results.eventCv["vco.portamento"] = meanDifference(noPortamento, await engine.exportWav({}, null, portamentoBase));
+    results.additionalControlsCv = {};
+    for (const id of ["lfo", "lfo2", "lfo3"]) {
+      const base = structuredClone(mixed);
+      if (id !== "lfo") base.modules[id] = { enabled: true, waveform: "sine", rate: 2, depth: 0.6 };
+      base.patchbay.cables.push({ from: `${id}.cv`, to: "vco.pitch" });
+      const plain = await engine.exportWav({}, null, base);
+      for (const parameter of ["rate", "depth"]) {
+        const patched = structuredClone(base);
+        patched.patchbay.cables.push({ from: id === "lfo" ? "env.cv" : "lfo.cv", to: `${id}.${parameter}` });
+        results.additionalControlsCv[`${id}.${parameter}`] = meanDifference(plain, await engine.exportWav({}, null, patched));
+      }
+    }
+    const pulseBase = structuredClone(mixed);
+    pulseBase.waveform = "pulse";
+    const pulsePlain = await engine.exportWav({}, null, pulseBase);
+    pulseBase.patchbay.cables.push({ from: "lfo.cv", to: "vco.pulseWidth" });
+    results.additionalControlsCv["vco.pulseWidth"] = meanDifference(pulsePlain, await engine.exportWav({}, null, pulseBase));
     const newModules = structuredClone(cvBase);
     newModules.patchbay.cables = [
       { from: "vco2.out", to: "mixer.in" }, { from: "mixer.out", to: "env.in" },
@@ -198,6 +278,14 @@ try {
     newModules.modules.vcf3.cutoff = 1800;
     newModules.modules.lfo2 = { enabled: true, waveform: "sine", rate: 3, depth: 0.8 };
     newModules.modules.lfo3 = { enabled: true, waveform: "triangle", rate: 4, depth: 0.6 };
+    const secondBase = structuredClone(newModules);
+    secondBase.modules.vco2.waveform = "pulse";
+    const secondPlain = await engine.exportWav({}, null, secondBase);
+    for (const parameter of ["octave", "semitone", "fine", "level", "pulseWidth"]) {
+      const patched = structuredClone(secondBase);
+      patched.patchbay.cables.push({ from: "lfo2.cv", to: `vco2.${parameter}` });
+      results.additionalControlsCv[`vco2.${parameter}`] = meanDifference(secondPlain, await engine.exportWav({}, null, patched));
+    }
     const newModulesPlain = await engine.exportWav({}, null, newModules);
     results.newModules = {};
     for (const [from, to] of [["lfo2.cv", "vcf2.cutoff"], ["lfo3.cv", "vcf3.resonance"],
@@ -217,6 +305,24 @@ try {
       drumOnly.drums[name][0] = false;
     }
     drumOnly.drums.kick[0] = true;
+    const individualDrum = structuredClone(drumOnly);
+    individualDrum.patchbay.cables = [{ from: "drums.kick.out", to: "output.in" }];
+    results.individualDrum = (await engine.exportWav({}, null, individualDrum)).slice(44).some(Boolean);
+    individualDrum.drumLevels.kick = 0;
+    results.individualDrumMuted = !(await engine.exportWav({}, null, individualDrum)).slice(44).some(Boolean);
+    results.individualDrumCv = {};
+    for (const name of Object.keys(drumOnly.drums)) {
+      const settings = structuredClone(drumOnly);
+      for (const steps of Object.values(settings.drums)) steps.fill(false);
+      settings.drums[name][0] = true;
+      settings.drumLevels[name] = 0;
+      settings.patchbay.cables = [{ from: `drums.${name}.out`, to: "output.in" }];
+      settings.synth.lfo = { enabled: true, waveform: "sine", rate: 10, depth: 1, target: "filter" };
+      const plain = await engine.exportWav({}, null, settings);
+      settings.patchbay.cables.push({ from: "lfo.cv", to: `drums.${name}.level` });
+      const patched = await engine.exportWav({}, null, settings);
+      results.individualDrumCv[name] = { silent: !plain.slice(44).some(Boolean), audible: patched.slice(44).some(Boolean) };
+    }
     const lateDrum = structuredClone(drumOnly);
     lateDrum.drums.kick[0] = false;
     lateDrum.drums.kick[8] = true;
@@ -360,6 +466,7 @@ try {
     results.moleculeModularWav = { header: String.fromCharCode(...moleculeWav.slice(0, 4)),
       nonzero: moleculeWav.slice(44).some(value => value !== 0) };
     results.moleculeLayerPanning = {};
+    results.moleculeLayerCv = {};
     for (const layer of ["atoms", "peaks", "background"]) {
       const settings = structuredClone(initialAudioSettings);
       settings.mode = "modular";
@@ -379,6 +486,15 @@ try {
           right += Math.abs(samples.getInt16(offset + 2, true));
         }
         results.moleculeLayerPanning[layer].push({ left, right });
+      }
+      settings.layers[layer].pan = 0;
+      settings.synth.lfo = { enabled: true, waveform: "sine", rate: 3, depth: 0.8, target: "filter" };
+      const plain = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, settings);
+      for (const parameter of ["volume", "pan"]) {
+        const patched = structuredClone(settings);
+        patched.patchbay.cables.push({ from: "lfo.cv", to: `molecule.${layer}.${parameter}` });
+        results.moleculeLayerCv[`${layer}.${parameter}`] = meanDifference(plain,
+          await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, patched));
       }
     }
     const bothSource = structuredClone(modular);
@@ -439,6 +555,10 @@ try {
     await new Promise(resolve => setTimeout(resolve, 900));
     engine.stop();
     results.sequencerSteps = bassSteps;
+    await engine.play({}, null, mixed);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    results.liveMixerLevels = engine.mixerLevels();
+    engine.stop();
     await engine.play({}, null, drumOnly);
     await new Promise(resolve => setTimeout(resolve, 150));
     results.drumPlayback = !!engine.graph;
@@ -460,6 +580,25 @@ try {
   assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
+  assert.ok(results.mixerFaderSilent);
+  assert.ok(results.mixerMasterSilent);
+  assert.ok(results.mixerPan.leftSum > 0 && results.mixerPan.rightSum < results.mixerPan.leftSum * 0.01);
+  for (const [target, difference] of Object.entries(results.mixerCv)) {
+    assert.ok(difference > 1, `${target}: ${difference}`);
+  }
+  assert.ok(results.chorusDepthCv > 1, `Chorus depth CV: ${results.chorusDepthCv}`);
+  for (const [target, difference] of Object.entries(results.eventCv)) {
+    assert.ok(difference > 1, `${target}: ${difference}`);
+  }
+  for (const [target, difference] of Object.entries(results.additionalControlsCv)) {
+    assert.ok(difference > 1, `${target}: ${difference}`);
+  }
+  assert.ok(results.individualDrum && results.individualDrumMuted);
+  for (const [name, result] of Object.entries(results.individualDrumCv)) {
+    assert.ok(result.silent && result.audible, `${name} individual output and volume CV`);
+  }
+  assert.ok(results.liveMixerLevels.channels[15] > 0, "Mixer channel meter");
+  assert.ok(results.liveMixerLevels.master > 0, "Mixer master meter");
   for (const [connection, difference] of Object.entries(results.newModules)) {
     assert.ok(difference > 1, `${connection}: ${difference}`);
   }
@@ -474,6 +613,9 @@ try {
   for (const [layer, [pannedLeft, pannedRight]] of Object.entries(results.moleculeLayerPanning)) {
     assert.ok(pannedLeft.left > 0 && pannedLeft.right < pannedLeft.left * 0.01, `${layer} left`);
     assert.ok(pannedRight.right > 0 && pannedRight.left < pannedRight.right * 0.01, `${layer} right`);
+  }
+  for (const [target, difference] of Object.entries(results.moleculeLayerCv)) {
+    assert.ok(difference > 1, `${target}: ${difference}`);
   }
   for (const [connection, meanDifference] of Object.entries(results.effectCv)) {
     assert.ok(meanDifference > 1, `${connection}: ${meanDifference}`);
@@ -599,12 +741,20 @@ try {
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
   await page.getByLabel("Play mode").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  assert.equal(await page.locator(".mixer-strip").count(), 17);
+  assert.equal(await page.getByLabel("Channel 16 level", { exact: true }).inputValue(), "1");
+  for (const name of ["kick", "snare", "closedHat", "openHat"]) {
+    assert.equal(await page.locator(`[data-port="drums.${name}.out"]`).count(), 1);
+    assert.equal(await page.locator(`[data-port="drums.${name}.level"]`).count(), 1);
+  }
   assert.ok(await page.evaluate(() => {
     const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
     const tempo = [...document.querySelectorAll("h2")].find(node => node.textContent === "Tempo").closest("section");
     const sequencer = document.querySelector(".sequencer-grid").closest("section");
     const drums = document.querySelector(".patch-module-drums");
-    return filter.nextElementSibling === tempo && tempo.nextElementSibling === sequencer &&
+    const mixer = document.querySelector(".patch-module-mixer");
+    return filter.nextElementSibling === tempo && tempo.nextElementSibling === mixer &&
+      mixer.nextElementSibling === sequencer &&
       sequencer.nextElementSibling === drums &&
       filter.lastElementChild.classList.contains("acid-controls");
   }));
@@ -759,14 +909,8 @@ try {
   await page.getByRole("button", { name: "Remove cable MOLECULE Atoms out to MIXER Audio in" }).click();
   const moleculeJack = page.getByLabel("MOLECULE Atoms out output");
   const mixerJack = page.getByLabel("MIXER Audio in input");
-  await moleculeJack.scrollIntoViewIfNeeded();
-  await mixerJack.scrollIntoViewIfNeeded();
-  const moleculeBox = await moleculeJack.boundingBox();
-  const mixerBox = await mixerJack.boundingBox();
-  await page.mouse.move(moleculeBox.x + moleculeBox.width / 2, moleculeBox.y + moleculeBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(mixerBox.x + mixerBox.width / 2, mixerBox.y + mixerBox.height / 2, { steps: 8 });
-  await page.mouse.up();
+  await moleculeJack.click();
+  await mixerJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "molecule atoms out → mixer in" }).waitFor();
   await page.getByLabel("LFO CV out").click();
   await page.getByLabel("EQ Low CV input").click();
@@ -783,6 +927,13 @@ try {
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.getByLabel("Kick step 1", { exact: true }).click();
+  const channelFader = page.getByLabel("Channel 16 level", { exact: true });
+  await channelFader.focus();
+  await channelFader.press("Home");
+  for (let i = 0; i < 40; i++) await channelFader.press("ArrowRight");
+  const kickVolume = page.getByLabel("Kick volume", { exact: true });
+  await kickVolume.focus();
+  await kickVolume.press("ArrowLeft");
   await page.locator(".patch-module-vco2").getByLabel("Octave", { exact: true }).press("ArrowRight");
   await page.getByRole("button", { name: "Save project" }).click();
   await page.getByText("Project saved.").waitFor();
@@ -793,6 +944,8 @@ try {
   assert.equal(modularProject.audio.synth.vco.octave, 1);
   assert.equal(modularProject.audio.modules.vco2.octave, 1);
   assert.equal(modularProject.audio.drums.kick[0], true);
+  assert.equal(modularProject.audio.mixer.channels[15].level, 0.4);
+  assert.equal(modularProject.audio.drumLevels.kick, 0.99);
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "vcf.cutoff"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
@@ -809,6 +962,7 @@ try {
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Open", exact: true }).click();
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Channel 16 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();

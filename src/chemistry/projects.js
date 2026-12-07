@@ -38,7 +38,8 @@ function validateAudio(value, reference, path = "") {
   }
   if (typeof reference === "number") {
     const [min, max] = ranges[path] || (/^sequencer\.steps\[\d+\]\.note$/.test(path)
-      ? [0, 24] : path.endsWith(".pan") ? [-1, 1] : [0, 1]);
+      ? [0, 24] : path.endsWith(".pan") ? [-1, 1] :
+        /^mixer\.(?:channels\[\d+\]\.)?gain$/.test(path) ? [0, 2] : [0, 1]);
     if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
       throw new Error(`Invalid audio setting: ${path}.`);
     }
@@ -97,6 +98,8 @@ export function validateProject(project) {
   const migratedAudio = { ...audio };
   if (!Object.hasOwn(migratedAudio, "modules")) migratedAudio.modules = structuredClone(initialAudioSettings.modules);
   if (!Object.hasOwn(migratedAudio, "drums")) migratedAudio.drums = structuredClone(initialAudioSettings.drums);
+  if (!Object.hasOwn(migratedAudio, "drumLevels")) migratedAudio.drumLevels = structuredClone(initialAudioSettings.drumLevels);
+  if (!Object.hasOwn(migratedAudio, "mixer")) migratedAudio.mixer = structuredClone(initialAudioSettings.mixer);
   if (!Object.hasOwn(migratedAudio, "mode")) migratedAudio.mode = initialAudioSettings.mode;
   if (!Object.hasOwn(migratedAudio, "acid")) migratedAudio.acid = { ...initialAudioSettings.acid };
   if (!Object.hasOwn(migratedAudio, "synth")) migratedAudio.synth = structuredClone(initialAudioSettings.synth);

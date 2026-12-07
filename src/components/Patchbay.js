@@ -4,7 +4,6 @@ import MixEngine from "./MixEngine.js";
 
 const modules = [
   ["MOLECULE", ["molecule.out"]],
-  ["MIXER", ["mixer.in", "mixer.out"]],
 ];
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));
@@ -162,7 +161,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
     </div>
     <p className="hint">Jacks and controls are on their respective modules. Drag an output to a compatible input, or click the output then the input. Click a listed cable to remove it. Patterns change cables only: select the appropriate source and enable any required modules yourself.</p>
     <div className="patchbay-scroll">
-      <div className="patchbay-board" ref={board} onPointerMove={movePointer}>
+      <div className="patchbay-board" ref={board} onPointerMove={movePointer} onScrollCapture={measurePorts}>
         {[false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
           aria-hidden="true" key={String(overlay)}>
           {cables.map((cable, index) => {
