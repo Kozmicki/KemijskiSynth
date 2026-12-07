@@ -876,6 +876,16 @@ try {
   await lfoJack.click();
   await cutoffJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
+  const signalColors = await page.evaluate(() => Object.fromEntries(["audio", "cv", "gate"].map(type => {
+    const jack = document.querySelector(`.patch-jack.${type}`);
+    const wire = document.querySelector(`.patch-wire.patch-cable-${type}`);
+    return [type, {
+      jack: getComputedStyle(jack).borderTopColor,
+      cable: getComputedStyle(wire).stroke,
+    }];
+  })));
+  assert.ok(Object.values(signalColors).every(({ jack, cable }) => jack === cable), JSON.stringify(signalColors));
+  assert.equal(new Set(Object.values(signalColors).map(({ jack }) => jack)).size, 3, JSON.stringify(signalColors));
   const cableOnRack = page.locator('.patch-cable-hit[aria-label="Disconnect LFO CV out to VCF Cutoff CV"]');
   await cableOnRack.waitFor();
   await cableOnRack.scrollIntoViewIfNeeded();

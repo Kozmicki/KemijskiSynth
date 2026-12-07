@@ -7,7 +7,6 @@ const modules = [
 ];
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));
-const cableColors = { audio: "#83a9ff", cv: "#e5b86b", gate: "#d99bff" };
 const cableKey = cables => cables.map(cable => `${cable.from}>${cable.to}`).sort().join("|");
 const uniquePresets = patchPresets.filter((preset, index) =>
   patchPresets.findIndex(other => cableKey(other.cables) === cableKey(preset.cables)) === index);
@@ -193,16 +192,17 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
             const signal = portById.get(cable.from).type;
             const label = `Disconnect ${portById.get(cable.from).module} ${portById.get(cable.from).label} to ${portById.get(cable.to).module} ${portById.get(cable.to).label}`;
             return <g key={`${cable.from}-${cable.to}`}>
-              <path d={cablePath(start, end)} stroke={cableColors[signal]} />
-              {overlay && <path className="patch-cable-hit" data-cable-index={index} d={cablePath(start, end)} pathLength="1"
+              <path className={`patch-wire patch-cable-${signal}`} d={cablePath(start, end)} />
+              {overlay && <path className={`patch-cable-hit patch-cable-${signal}`} data-cable-index={index} d={cablePath(start, end)} pathLength="1"
                 role="button" tabIndex={0} aria-label={label} onClick={() => removeCable(index)}
                 onKeyDown={event => {
                   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); removeCable(index); }
                 }} />}
             </g>;
           })}
-          {dragging && pointer && positions[dragging] && <path className="patch-cable-pending"
-            d={cablePath(positions[dragging], pointer)} stroke={cableColors[portById.get(dragging).type]} />}
+          {dragging && pointer && positions[dragging] && <path
+            className={`patch-cable-pending patch-cable-${portById.get(dragging).type}`}
+            d={cablePath(positions[dragging], pointer)} />}
         </svg>)}
         <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} renderJack={renderJack} />
         <div className="patch-module-grid">
@@ -218,7 +218,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       {cables.length ? cables.map((cable, index) => <button key={`${cable.from}-${cable.to}`}
         aria-label={`Remove cable ${portById.get(cable.from).module} ${portById.get(cable.from).label} to ${portById.get(cable.to).module} ${portById.get(cable.to).label}`}
         onClick={() => removeCable(index)}>
-        <i style={{ background: cableColors[portById.get(cable.from).type] }} />
+        <i className={`patch-cable-swatch patch-cable-${portById.get(cable.from).type}`} />
         {cable.from.split(".").join(" ")} → {cable.to.split(".").join(" ")} <span>×</span>
       </button>) : <span className="muted">No cables connected.</span>}
     </div>
