@@ -93,6 +93,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   assert.throws(() => validateProject(invalidPatchSource), /patchbay\.source/);
   assert.throws(() => validateProject({ ...project, audio: { ...oldAudio, acid: {} } }));
   const legacyAudio = structuredClone(project.audio);
+  delete legacyAudio.modules;
+  delete legacyAudio.drums;
   delete legacyAudio.mode;
   delete legacyAudio.acid;
   delete legacyAudio.synth;
@@ -101,11 +103,20 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   delete legacyAudio.patchbay;
   delete legacyAudio.filter.slope;
   const upgraded = validateProject({ ...project, audio: legacyAudio });
+  assert.deepEqual(upgraded.audio.modules, initialAudioSettings.modules);
+  assert.deepEqual(upgraded.audio.drums, initialAudioSettings.drums);
   assert.equal(upgraded.audio.filter.slope, -12);
   assert.deepEqual(upgraded.audio.eq, initialAudioSettings.eq);
   assert.deepEqual(upgraded.audio.sequencer, initialAudioSettings.sequencer);
   assert.deepEqual(upgraded.audio.synth, initialAudioSettings.synth);
   const sequencerProject = structuredClone(project);
+  sequencerProject.audio.drums.kick[3] = true;
+  sequencerProject.audio.modules.vcf2.cutoff = 320;
+  assert.deepEqual(validateProject(sequencerProject).audio.drums, sequencerProject.audio.drums);
+  assert.equal(validateProject(sequencerProject).audio.modules.vcf2.cutoff, 320);
+  const invalidDrums = structuredClone(sequencerProject);
+  invalidDrums.audio.drums.kick.pop();
+  assert.throws(() => validateProject(invalidDrums), /drums\.kick/);
   sequencerProject.audio.mode = "sequencer";
   sequencerProject.audio.waveform = "pulse";
   assert.equal(validateProject(sequencerProject).audio.mode, "sequencer");
@@ -116,6 +127,15 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
 test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   const cables = validatePatchCables(structuredClone(initialPatchCables));
   assert.ok(hasModularAudioPath(cables));
+  const extraRoute = [
+    { from: "vco2.out", to: "mixer.in" }, { from: "mixer.out", to: "env.in" },
+    { from: "env.out", to: "vcf2.in" }, { from: "vcf2.out", to: "vcf3.in" },
+    { from: "vcf3.out", to: "vca.in" }, { from: "vca.out", to: "output.in" },
+    { from: "seq.pitch", to: "vco2.pitch" }, { from: "seq.gate", to: "env.gate" },
+    { from: "lfo2.cv", to: "vcf2.cutoff" }, { from: "lfo3.cv", to: "vcf3.resonance" },
+    { from: "drums.out", to: "output.in" },
+  ];
+  assert.ok(hasModularAudioPath(validatePatchCables(extraRoute), "vco"));
   for (const from of ["lfo.cv", "env.cv"]) {
     for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level",
       "eq.lowFrequency", "eq.highFrequency", "distortion.mix", "chorus.rate", "chorus.mix",

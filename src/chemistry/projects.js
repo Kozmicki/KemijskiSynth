@@ -14,6 +14,12 @@ const ranges = {
   "synth.vco.level": [0, 1], "synth.vco.octave": [-3, 3],
   "synth.vco.semitone": [-12, 12], "synth.vco.fine": [-100, 100],
   "synth.vca.level": [0, 1],
+  "modules.vco2.octave": [-3, 3], "modules.vco2.semitone": [-12, 12],
+  "modules.vco2.fine": [-100, 100], "modules.vco2.pulseWidth": [0.05, 0.95],
+  "modules.lfo2.rate": [0.05, 20], "modules.lfo3.rate": [0.05, 20],
+  "modules.vcf2.cutoff": [40, 18000], "modules.vcf3.cutoff": [40, 18000],
+  "modules.vcf2.q": [0.1, 20], "modules.vcf3.q": [0.1, 20],
+  "modules.vcf2.slope": [-48, -12], "modules.vcf3.slope": [-48, -12],
   "synth.lfo.rate": [0.05, 20], "synth.lfo.depth": [0, 1],
   "eq.low": [-18, 18], "eq.mid": [-18, 18], "eq.high": [-18, 18],
   "eq.lowFrequency": [40, 950], "eq.highFrequency": [1000, 12000],
@@ -38,11 +44,13 @@ function validateAudio(value, reference, path = "") {
     }
     if ((path === "duration" || path === "bpm" || path === "sequencer.length" ||
         path === "synth.vco.octave" || path === "synth.vco.semitone" ||
+        path === "modules.vco2.octave" || path === "modules.vco2.semitone" ||
         /^sequencer\.steps\[\d+\]\.note$/.test(path)) && !Number.isInteger(value)) {
       throw new Error(`Setting ${path} must be an integer.`);
     }
     if (path === "fx.gate.division" && ![1, 2, 4].includes(value)) throw new Error("Invalid gate rhythm.");
-    if (path === "filter.slope" && ![-12, -24, -48].includes(value)) throw new Error("Invalid filter slope.");
+    if (["filter.slope", "modules.vcf2.slope", "modules.vcf3.slope"].includes(path) &&
+        ![-12, -24, -48].includes(value)) throw new Error("Invalid filter slope.");
     return value;
   }
   if (typeof reference === "boolean") {
@@ -53,10 +61,12 @@ function validateAudio(value, reference, path = "") {
     const choices = path === "mode" ? ["spectrum", "melody", "sequencer", "modular"] :
       path === "waveform" ? ["sine", "triangle", "square", "sawtooth", "pulse"] :
       path === "synth.lfo.waveform" ? ["sine", "triangle", "square", "sawtooth"] :
+      path === "modules.vco2.waveform" ? ["sine", "triangle", "square", "sawtooth", "pulse"] :
+      /^modules\.lfo[23]\.waveform$/.test(path) ? ["sine", "triangle", "square", "sawtooth"] :
       path === "synth.noiseType" ? ["white", "pink", "brown"] :
       path === "synth.lfo.target" ? ["filter", "pitch"] :
       path === "patchbay.source" ? ["vco", "molecule", "both"] :
-      path === "filter.type" ? ["lowpass", "highpass", "bandpass", "notch", "lowshelf", "highshelf", "peaking", "allpass"] : [];
+      ["filter.type", "modules.vcf2.type", "modules.vcf3.type"].includes(path) ? ["lowpass", "highpass", "bandpass", "notch", "lowshelf", "highshelf", "peaking", "allpass"] : [];
     if (!choices.includes(value)) throw new Error(`Invalid audio setting: ${path}.`);
     return value;
   }
@@ -85,6 +95,8 @@ export function validateProject(project) {
     throw new Error("Missing audio settings.");
   }
   const migratedAudio = { ...audio };
+  if (!Object.hasOwn(migratedAudio, "modules")) migratedAudio.modules = structuredClone(initialAudioSettings.modules);
+  if (!Object.hasOwn(migratedAudio, "drums")) migratedAudio.drums = structuredClone(initialAudioSettings.drums);
   if (!Object.hasOwn(migratedAudio, "mode")) migratedAudio.mode = initialAudioSettings.mode;
   if (!Object.hasOwn(migratedAudio, "acid")) migratedAudio.acid = { ...initialAudioSettings.acid };
   if (!Object.hasOwn(migratedAudio, "synth")) migratedAudio.synth = structuredClone(initialAudioSettings.synth);

@@ -47,6 +47,20 @@ export const patchPorts = [
   { id: "gate.depth", module: "GATE", label: "Depth CV", direction: "input", type: "cv" },
   { id: "output.level", module: "OUTPUT", label: "Master CV", direction: "input", type: "cv" },
   { id: "output.in", module: "OUTPUT", label: "Audio in", direction: "input", type: "audio" },
+  { id: "vco2.out", module: "VCO 2", label: "Audio out", direction: "output", type: "audio" },
+  { id: "vco2.pitch", module: "VCO 2", label: "1V/oct", direction: "input", type: "cv" },
+  { id: "drums.out", module: "DRUMS", label: "Audio out", direction: "output", type: "audio" },
+  ...Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) => ({
+    id: `drums.${name}.gate`, module: "DRUMS", label: `${label} gate`, direction: "output", type: "gate",
+  })),
+  ...["lfo2", "lfo3"].map(id =>
+    ({ id: `${id}.cv`, module: id.toUpperCase(), label: "CV out", direction: "output", type: "cv" })),
+  ...["vcf2", "vcf3"].flatMap(id => [
+    { id: `${id}.in`, module: id.toUpperCase(), label: "Audio in", direction: "input", type: "audio" },
+    { id: `${id}.out`, module: id.toUpperCase(), label: "Audio out", direction: "output", type: "audio" },
+    { id: `${id}.cutoff`, module: id.toUpperCase(), label: "Cutoff CV", direction: "input", type: "cv" },
+    { id: `${id}.resonance`, module: id.toUpperCase(), label: "Resonance CV", direction: "input", type: "cv" },
+  ]),
 ];
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));
@@ -67,11 +81,29 @@ const allowedConnections = new Set([
       .map(target => `${source}>${target}`)),
   "env.cv>lfo.rate",
   ...["attack", "decay", "sustain", "release"].map(parameter => `env.cv>env.${parameter}`),
+  "vco2.out>mixer.in", "seq.pitch>vco2.pitch",
+  ...["vcf2", "vcf3"].flatMap(id =>
+    [`env.out>${id}.in`, `${id}.out>vca.in`]),
+  "vcf.out>vcf2.in", "vcf.out>vcf3.in", "vcf2.out>vcf3.in",
+  ...["lfo.cv", "lfo2.cv", "lfo3.cv", "env.cv"].flatMap(source =>
+    ["vcf2.cutoff", "vcf2.resonance", "vcf3.cutoff", "vcf3.resonance"]
+      .map(target => `${source}>${target}`)),
+  ...["lfo2.cv", "lfo3.cv"].flatMap(source =>
+    ["vco.pitch", "vco2.pitch", "vcf.cutoff", "vca.level",
+      "eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level",
+      "eq.lowFrequency", "eq.highFrequency", "distortion.mix", "chorus.rate", "chorus.mix",
+      "phaser.rate", "phaser.mix", "delay.time", "delay.feedback", "delay.mix",
+      "reverb.room", "reverb.mix", "gate.depth"].map(target => `${source}>${target}`)),
+  "lfo.cv>vco2.pitch",
+  "drums.out>output.in",
+  ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.gate>env.gate`),
 ]);
 const throughModules = {
   "mixer.in": "mixer.out",
   "env.in": "env.out",
   "vcf.in": "vcf.out",
+  "vcf2.in": "vcf2.out",
+  "vcf3.in": "vcf3.out",
   "vca.in": "vca.out",
 };
 
@@ -252,7 +284,7 @@ export function validatePatchCables(cables) {
     seen.add(key);
     const destination = portById.get(cable.to);
     const count = (inputCounts.get(cable.to) || 0) + 1;
-    if (count > (destination.type === "cv" || cable.to === "mixer.in" ? 8 : 1)) {
+    if (count > (destination.type === "cv" || cable.to === "mixer.in" || cable.to === "output.in" ? 8 : 1)) {
       throw new Error(`Input ${cable.to} already has the maximum number of cables.`);
     }
     inputCounts.set(cable.to, count);
@@ -268,7 +300,7 @@ export function hasModularAudioPath(cables, source = "all") {
     if (!routes.has(from)) routes.set(from, []);
     routes.get(from).push(to);
   }
-  const vcoSources = ["vco.out", "sub.out", "noise.out"];
+  const vcoSources = ["vco.out", "vco2.out", "sub.out", "noise.out"];
   const moleculeSources = ["molecule.out",
     "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"];
   const pending = source === "vco" ? vcoSources :

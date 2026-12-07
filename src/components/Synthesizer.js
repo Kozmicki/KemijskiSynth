@@ -24,12 +24,16 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
     synth: { ...audio.synth, vca: { ...audio.synth.vca, [key]: value } } });
   const setLfo = (key, value) => onAudio({ ...audio,
     synth: { ...audio.synth, lfo: { ...audio.synth.lfo, [key]: value } } });
+  const setModule = (name, key, value) => onAudio({ ...audio,
+    modules: { ...audio.modules, [name]: { ...audio.modules[name], [key]: value } } });
   const setFilterEnvelope = (key, value) => onAudio({ ...audio,
     synth: { ...audio.synth, filterEnvelope: { ...audio.synth.filterEnvelope, [key]: value } } });
   const setEq = (key, value) => onAudio({ ...audio, eq: { ...audio.eq, [key]: value } });
   const setStep = (index, key, value) => onAudio({ ...audio,
     sequencer: { ...audio.sequencer, steps: audio.sequencer.steps.map((step, stepIndex) =>
       stepIndex === index ? { ...step, [key]: value } : step) } });
+  const toggleDrumStep = (name, index) => onAudio({ ...audio, drums: { ...audio.drums,
+    [name]: audio.drums[name].map((enabled, step) => step === index ? !enabled : enabled) } });
   const setFx = (name, key, value) => onAudio({ ...audio,
     fx: { ...audio.fx, [name]: { ...audio.fx[name], [key]: value } } });
   const acidSource = spectrum?.peaks?.length ? "peaks" : "atoms";
@@ -197,6 +201,41 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           </div>
           {jacks(renderJack, ["lfo.cv", "lfo.rate"])}
         </section>
+        {renderJack && <section className="module-control-panel patch-module patch-module-vco2">
+          <div className="module-control-heading"><h3>VCO 2</h3>
+            <label>Waveform <select aria-label="VCO 2 waveform" value={audio.modules.vco2.waveform}
+              onChange={event => setModule("vco2", "waveform", event.target.value)}>
+              {["sine", "triangle", "square", "sawtooth", "pulse"].map(type => <option key={type} value={type}>{type}</option>)}
+            </select></label>
+          </div>
+          <div className="knob-grid">
+            {[["octave", "Octave", -3, 3, 1], ["semitone", "Semitone", -12, 12, 1],
+              ["fine", "Fine tune", -100, 100, 1], ["level", "VCO 2 level", 0, 1, 0.01],
+              ["pulseWidth", "Pulse width", 0.05, 0.95, 0.01]].map(([key, label, min, max, step]) =>
+              <Knob key={key} label={label} value={audio.modules.vco2[key]} defaultValue={initialAudioSettings.modules.vco2[key]}
+                min={min} max={max} step={step} onChange={value => setModule("vco2", key, value)} />)}
+          </div>
+          {jacks(renderJack, ["vco2.out", "vco2.pitch"])}
+        </section>}
+        {renderJack && ["lfo2", "lfo3"].map(id => <section key={id} className={`module-control-panel patch-module patch-module-${id}`}>
+          <div className="module-control-heading"><h3>{id.toUpperCase()}</h3>
+            <label className="toggle-title"><input type="checkbox" checked={audio.modules[id].enabled}
+              onChange={event => setModule(id, "enabled", event.target.checked)} /> Enabled</label>
+          </div>
+          <label>Waveform <select aria-label={`${id.toUpperCase()} waveform`} value={audio.modules[id].waveform}
+            onChange={event => setModule(id, "waveform", event.target.value)}>
+            {["sine", "triangle", "square", "sawtooth"].map(type => <option key={type} value={type}>{type}</option>)}
+          </select></label>
+          <div className="knob-grid">
+            <Knob label="Rate" value={audio.modules[id].rate} defaultValue={initialAudioSettings.modules[id].rate}
+              min={0.05} max={20} step={0.05} unit=" Hz" logarithmic digits={2}
+              onChange={value => setModule(id, "rate", value)} />
+            <Knob label="Depth" value={audio.modules[id].depth} defaultValue={initialAudioSettings.modules[id].depth}
+              min={0} max={1} step={0.01} format={value => `${Math.round(value * 100)}%`}
+              onChange={value => setModule(id, "depth", value)} />
+          </div>
+          {jacks(renderJack, [`${id}.cv`])}
+        </section>)}
       </div>
       <p className="hint">Double-click any knob to reset it to its default value.</p>
       <p className="hint">VCO controls transposition, tuning, waveform and level. In modular mode, the CV cable determines the LFO target.</p>
@@ -228,6 +267,28 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           <p className="hint">Digital cascaded filter; 24 dB/oct approximates a ladder response, not an analog replica.</p>
           {jacks(renderJack, ["vcf.in", "vcf.out", "vcf.cutoff", "vcf.resonance"])}
         </div>
+        {renderJack && ["vcf2", "vcf3"].map(id => <div key={id} className={`fx-card patch-module patch-module-${id}`}>
+          <label className="toggle-title"><input type="checkbox" checked={audio.modules[id].enabled}
+            onChange={event => setModule(id, "enabled", event.target.checked)} /> {id.toUpperCase()}</label>
+          <select aria-label={`${id.toUpperCase()} type`} value={audio.modules[id].type}
+            onChange={event => setModule(id, "type", event.target.value)}>
+            {["lowpass", "highpass", "bandpass", "notch", "lowshelf", "highshelf", "peaking", "allpass"].map(type =>
+              <option key={type} value={type}>{type}</option>)}
+          </select>
+          <div className="knob-grid">
+            <Knob label="Cutoff" value={audio.modules[id].cutoff} defaultValue={initialAudioSettings.modules[id].cutoff}
+              min={40} max={18000} step={10} unit=" Hz" logarithmic digits={0}
+              onChange={value => setModule(id, "cutoff", value)} />
+            <Knob label="Resonance" value={audio.modules[id].q} defaultValue={initialAudioSettings.modules[id].q}
+              min={0.1} max={20} step={0.1} logarithmic onChange={value => setModule(id, "q", value)} />
+          </div>
+          <label>Slope <select aria-label={`${id.toUpperCase()} slope`} value={audio.modules[id].slope}
+            onChange={event => setModule(id, "slope", Number(event.target.value))}>
+            <option value={-12}>12 dB/oct</option><option value={-24}>24 dB/oct</option>
+            <option value={-48}>48 dB/oct</option>
+          </select></label>
+          {jacks(renderJack, [`${id}.in`, `${id}.out`, `${id}.cutoff`, `${id}.resonance`])}
+        </div>)}
         <div className={`fx-card${renderJack ? " patch-module patch-module-vca" : ""}`}>
           <strong>VCA · output level</strong>
           <div className="knob-grid">
@@ -326,7 +387,6 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           {jacks(renderJack, ["output.in", "output.level"])}
         </div>}
       </div>
-      {!renderJack && tempo}
       <p className="hint">0 BPM stops melody steps; increase BPM to resume.</p>
       <p className="hint">Changes apply live and are included in WAV export. Gate is rhythmic volume modulation.</p>
       <div className="acid-controls">
@@ -354,6 +414,10 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         </div>
         <p className="hint">Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.</p>
       </div>
+    </section>
+    <section className={`card${renderJack ? " patch-module patch-module-tempo" : ""}`}>
+      <div className="card-heading"><div><p className="eyebrow">MASTER CLOCK</p><h2>Tempo</h2></div></div>
+      {tempo}
     </section>
     {(audio.mode === "sequencer" || audio.mode === "modular") && <section className={`card${renderJack ? " patch-module patch-module-seq" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">MONOPHONIC STEP SEQUENCER</p><h2>32 steps</h2></div>
@@ -399,8 +463,20 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <button onClick={() => setBassPreset(false)}>TB-303-inspired preset</button>
         <button onClick={() => setBassPreset(true)}>Mother-32-inspired preset</button>
       </div>
-      {renderJack && tempo}
       {jacks(renderJack, ["seq.pitch", "seq.gate"])}
+    </section>}
+    {renderJack && <section className="card patch-module patch-module-drums">
+      <div className="card-heading"><div><p className="eyebrow">RHYTHM</p><h2>16-step drum sequencer</h2></div></div>
+      {Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) =>
+        <div className="drum-row" key={name}>
+          <strong>{label}</strong>
+          <div className="drum-steps">{audio.drums[name].map((enabled, index) =>
+            <button key={index} aria-label={`${label} step ${index + 1}`} aria-pressed={enabled}
+              className={`drum-step${enabled ? " enabled" : ""}`}
+              onClick={() => toggleDrumStep(name, index)}>{index + 1}</button>)}</div>
+        </div>)}
+      <p className="hint">Connect DRUMS audio to OUTPUT. Gate outputs can trigger ADSR.</p>
+      {jacks(renderJack, ["drums.out", "drums.kick.gate", "drums.snare.gate", "drums.closedHat.gate", "drums.openHat.gate"])}
     </section>}
   </>;
 

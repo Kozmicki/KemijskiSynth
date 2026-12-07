@@ -187,6 +187,55 @@ try {
       }
       return total / ((right.length - 44) / 2);
     };
+    const newModules = structuredClone(cvBase);
+    newModules.patchbay.cables = [
+      { from: "vco2.out", to: "mixer.in" }, { from: "mixer.out", to: "env.in" },
+      { from: "env.out", to: "vcf2.in" }, { from: "vcf2.out", to: "vcf3.in" },
+      { from: "vcf3.out", to: "vca.in" }, { from: "vca.out", to: "output.in" },
+      { from: "seq.pitch", to: "vco2.pitch" }, { from: "seq.gate", to: "env.gate" },
+    ];
+    newModules.modules.vcf2.cutoff = 800;
+    newModules.modules.vcf3.cutoff = 1800;
+    newModules.modules.lfo2 = { enabled: true, waveform: "sine", rate: 3, depth: 0.8 };
+    newModules.modules.lfo3 = { enabled: true, waveform: "triangle", rate: 4, depth: 0.6 };
+    const newModulesPlain = await engine.exportWav({}, null, newModules);
+    results.newModules = {};
+    for (const [from, to] of [["lfo2.cv", "vcf2.cutoff"], ["lfo3.cv", "vcf3.resonance"],
+      ["lfo3.cv", "vco2.pitch"]]) {
+      const patched = structuredClone(newModules);
+      patched.patchbay.cables.push({ from, to });
+      results.newModules[`${from}>${to}`] = meanDifference(newModulesPlain, await engine.exportWav({}, null, patched));
+    }
+    const drumOnly = structuredClone(cvBase);
+    drumOnly.patchbay.cables = [{ from: "drums.out", to: "output.in" }];
+    drumOnly.sequencer.steps.forEach(step => { step.enabled = false; });
+    results.drums = {};
+    for (const name of Object.keys(drumOnly.drums)) {
+      drumOnly.drums[name][0] = true;
+      const wav = await engine.exportWav({}, null, drumOnly);
+      results.drums[name] = { nonzero: wav.slice(44).some(value => value !== 0), length: wav.length };
+      drumOnly.drums[name][0] = false;
+    }
+    drumOnly.drums.kick[0] = true;
+    const lateDrum = structuredClone(drumOnly);
+    lateDrum.drums.kick[0] = false;
+    lateDrum.drums.kick[8] = true;
+    const lateWav = await engine.exportWav({}, null, lateDrum);
+    const earlyWav = await engine.exportWav({}, null, drumOnly);
+    results.drumTiming = {
+      early: earlyWav.slice(44, 44 + 44100 * 4 * 0.1).some(value => value !== 0),
+      late: lateWav.slice(44, 44 + 44100 * 4 * 0.1).some(value => value !== 0),
+      later: lateWav.slice(44 + 44100 * 4 * 0.4).some(value => value !== 0),
+    };
+    const drumGate = structuredClone(cvBase);
+    drumGate.sequencer.steps.forEach(step => { step.enabled = false; });
+    drumGate.drums.kick[0] = true;
+    drumGate.patchbay.cables = drumGate.patchbay.cables.filter(cable => cable.from !== "seq.gate");
+    drumGate.patchbay.cables.push({ from: "drums.kick.gate", to: "env.gate" });
+    results.drumGate = (await engine.exportWav({}, null, drumGate)).slice(44).some(value => value !== 0);
+    const denseDrums = structuredClone(drumOnly);
+    Object.values(denseDrums.drums).forEach(steps => steps.fill(true));
+    results.denseDrums = (await engine.exportWav({}, null, denseDrums)).slice(44).some(value => value !== 0);
     results.effectCv = {};
     for (const from of ["lfo.cv", "env.cv"]) {
       for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive"]) {
@@ -390,6 +439,10 @@ try {
     await new Promise(resolve => setTimeout(resolve, 900));
     engine.stop();
     results.sequencerSteps = bassSteps;
+    await engine.play({}, null, drumOnly);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    results.drumPlayback = !!engine.graph;
+    engine.stop();
     return results;
   });
   for (const layer of ["atoms", "peaks", "background"]) {
@@ -407,6 +460,17 @@ try {
   assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
+  for (const [connection, difference] of Object.entries(results.newModules)) {
+    assert.ok(difference > 1, `${connection}: ${difference}`);
+  }
+  for (const [name, result] of Object.entries(results.drums)) {
+    assert.ok(result.nonzero, `${name} output`);
+    assert.equal(result.length, 44 + 44100 * 2 * 2 * 0.8, `${name} duration`);
+  }
+  assert.ok(results.drumPlayback);
+  assert.deepEqual(results.drumTiming, { early: true, late: false, later: true });
+  assert.ok(results.drumGate);
+  assert.ok(results.denseDrums);
   for (const [layer, [pannedLeft, pannedRight]] of Object.entries(results.moleculeLayerPanning)) {
     assert.ok(pannedLeft.left > 0 && pannedLeft.right < pannedLeft.left * 0.01, `${layer} left`);
     assert.ok(pannedRight.right > 0 && pannedRight.left < pannedRight.right * 0.01, `${layer} right`);
@@ -484,8 +548,9 @@ try {
   await page.getByLabel("Play mode").selectOption("sequencer");
   assert.ok(await page.evaluate(() => {
     const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
+    const tempo = [...document.querySelectorAll("h2")].find(node => node.textContent === "Tempo").closest("section");
     const sequencer = document.querySelector(".sequencer-grid").closest("section");
-    return !!(filter.compareDocumentPosition(sequencer) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+    return filter.nextElementSibling === tempo && tempo.nextElementSibling === sequencer &&
       filter.lastElementChild.classList.contains("acid-controls");
   }));
   await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
@@ -536,8 +601,11 @@ try {
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.evaluate(() => {
     const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
+    const tempo = [...document.querySelectorAll("h2")].find(node => node.textContent === "Tempo").closest("section");
     const sequencer = document.querySelector(".sequencer-grid").closest("section");
-    return !!(filter.compareDocumentPosition(sequencer) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+    const drums = document.querySelector(".patch-module-drums");
+    return filter.nextElementSibling === tempo && tempo.nextElementSibling === sequencer &&
+      sequencer.nextElementSibling === drums &&
       filter.lastElementChild.classList.contains("acid-controls");
   }));
   for (const [layer, label] of [["Atomic layer", "MOLECULE Atoms out output"],
@@ -552,7 +620,11 @@ try {
   for (const [module, knob, port] of [
     ["vco", "Octave", "vco.pitch"], ["sub", "Sub level", "sub.out"],
     ["noise", "Noise mix", "noise.out"], ["lfo", "Rate", "lfo.cv"],
-    ["adsr", "Attack", "env.gate"], ["seq", "Melody and effects tempo", "seq.pitch"],
+    ["vco2", "VCO 2 level", "vco2.pitch"], ["lfo2", "Rate", "lfo2.cv"],
+    ["lfo3", "Rate", "lfo3.cv"], ["vcf2", "Cutoff", "vcf2.cutoff"],
+    ["vcf3", "Resonance", "vcf3.resonance"], ["drums", null, "drums.out"],
+    ["adsr", "Attack", "env.gate"], ["tempo", "Melody and effects tempo", null],
+    ["seq", null, "seq.pitch"],
     ["vcf", "Cutoff", "vcf.cutoff"], ["vca", "VCA level", "vca.level"],
     ["eq", "Low", "eq.low"], ["distortion", "Drive", "distortion.drive"],
     ["chorus", "Rate", "chorus.rate"], ["phaser", "Rate", "phaser.rate"],
@@ -560,8 +632,8 @@ try {
     ["gate", "Depth", "gate.depth"], ["output", "Master rack", "output.level"],
   ]) {
     const panel = page.locator(`.patch-module-${module}`);
-    assert.equal(await panel.getByLabel(knob, { exact: true }).count(), 1, `${module}: knob`);
-    assert.equal(await panel.locator(`[data-port="${port}"]`).count(), 1, `${module}: jack`);
+    if (knob) assert.equal(await panel.getByLabel(knob, { exact: true }).count(), 1, `${module}: knob`);
+    if (port) assert.equal(await panel.locator(`[data-port="${port}"]`).count(), 1, `${module}: jack`);
   }
   const portIds = await page.evaluate(async () =>
     (await import("/src/audio/patchbay.js")).patchPorts.map(port => port.id));
@@ -710,6 +782,8 @@ try {
   await rackOctave.focus();
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
+  await page.getByLabel("Kick step 1", { exact: true }).click();
+  await page.locator(".patch-module-vco2").getByLabel("Octave", { exact: true }).press("ArrowRight");
   await page.getByRole("button", { name: "Save project" }).click();
   await page.getByText("Project saved.").waitFor();
   const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
@@ -717,6 +791,8 @@ try {
   assert.equal(modularProject.audio.patchbay.source, "molecule");
   assert.equal(modularProject.audio.sequencer.length, 8);
   assert.equal(modularProject.audio.synth.vco.octave, 1);
+  assert.equal(modularProject.audio.modules.vco2.octave, 1);
+  assert.equal(modularProject.audio.drums.kick[0], true);
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "vcf.cutoff"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
@@ -732,6 +808,7 @@ try {
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Open", exact: true }).click();
+  assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
