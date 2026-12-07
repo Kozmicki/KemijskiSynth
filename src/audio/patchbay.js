@@ -1,4 +1,5 @@
-export const mixerChannelCount = 16;
+export const mixerChannelCount = 8;
+export const vcaMixerChannelCount = 4;
 export const legacyMixerChannels = {
   "vco.out": 0, "vco2.out": 1, "sub.out": 2, "noise.out": 3,
   "molecule.atoms.out": 4, "molecule.peaks.out": 5, "molecule.background.out": 6,
@@ -7,7 +8,10 @@ export const legacyMixerChannels = {
 const mixerInputs = Array.from({ length: mixerChannelCount }, (_, index) => `mixer.ch${index + 1}.in`);
 const mixerSources = [...Object.keys(legacyMixerChannels), "drums.out",
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.out`),
-  "vcf.out", "vcf2.out", "vcf3.out", "vca.out"];
+  "vcf.out", "vcf2.out", "vcf3.out", "vca.out", "vca2.out", "vca3.out", "vcaMixer.out"];
+const additionalVcaInputs = ["vca2.in", "vca3.in",
+  ...Array.from({ length: vcaMixerChannelCount }, (_, index) => `vcaMixer.ch${index + 1}.in`)];
+const additionalVcaOutputs = ["vca2.out", "vca3.out", "vcaMixer.out"];
 const extraCvPorts = [
   ...["vco", "vco2"].flatMap(id => ["octave", "semitone", "fine", "level", "pulseWidth"]
     .map(name => ({ id: `${id}.${name}`, module: id.toUpperCase(), label: `${name} CV` }))),
@@ -31,6 +35,9 @@ const extraCvPorts = [
     }))).flat(),
   ...["gain", "level", "pan"].map(name =>
     ({ id: `mixer.master.${name}`, module: "MIXER", label: `Master ${name} CV` })),
+  ...["vca2", "vca3"].map(id => ({ id: `${id}.level`, module: id.toUpperCase(), label: "Level CV" })),
+  ...Array.from({ length: vcaMixerChannelCount }, (_, index) =>
+    ({ id: `vcaMixer.ch${index + 1}.level`, module: "VCA MIXER", label: `Channel ${index + 1} level CV` })),
 ];
 
 export const patchPorts = [
@@ -67,6 +74,15 @@ export const patchPorts = [
   { id: "vca.in", module: "VCA", label: "Audio in", direction: "input", type: "audio" },
   { id: "vca.out", module: "VCA", label: "Audio out", direction: "output", type: "audio" },
   { id: "vca.level", module: "VCA", label: "Level CV", direction: "input", type: "cv" },
+  ...["vca2", "vca3"].flatMap(id => [
+    { id: `${id}.in`, module: id.toUpperCase(), label: "Audio in", direction: "input", type: "audio" },
+    { id: `${id}.out`, module: id.toUpperCase(), label: "Audio out", direction: "output", type: "audio" },
+  ]),
+  ...Array.from({ length: vcaMixerChannelCount }, (_, index) => ({
+    id: `vcaMixer.ch${index + 1}.in`, module: "VCA MIXER", label: `Channel ${index + 1} audio`,
+    direction: "input", type: "audio",
+  })),
+  { id: "vcaMixer.out", module: "VCA MIXER", label: "Audio out", direction: "output", type: "audio" },
   { id: "eq.low", module: "EQ", label: "Low CV", direction: "input", type: "cv" },
   { id: "eq.mid", module: "EQ", label: "Mid CV", direction: "input", type: "cv" },
   { id: "eq.high", module: "EQ", label: "High CV", direction: "input", type: "cv" },
@@ -140,6 +156,11 @@ const allowedConnections = new Set([
   "drums.out>output.in",
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.out>output.in`),
   ...mixerSources.flatMap(source => mixerInputs.map(target => `${source}>${target}`)),
+  ...[...mixerSources, "mixer.out", "env.out"].flatMap(source =>
+    additionalVcaInputs.map(target => `${source}>${target}`)),
+  ...additionalVcaOutputs.flatMap(source =>
+    ["env.in", "vcf.in", "vcf2.in", "vcf3.in", "vca.in", "output.in"]
+      .map(target => `${source}>${target}`)),
   "mixer.out>output.in",
   ...["lfo.cv", "lfo2.cv", "lfo3.cv", "env.cv"].flatMap(source =>
     extraCvPorts.map(target => `${source}>${target.id}`)),
@@ -156,6 +177,10 @@ const throughModules = {
   "vcf2.in": "vcf2.out",
   "vcf3.in": "vcf3.out",
   "vca.in": "vca.out",
+  "vca2.in": "vca2.out",
+  "vca3.in": "vca3.out",
+  ...Object.fromEntries(Array.from({ length: vcaMixerChannelCount }, (_, index) =>
+    [`vcaMixer.ch${index + 1}.in`, "vcaMixer.out"])),
 };
 
 export const initialPatchCables = [
@@ -373,7 +398,7 @@ export function hasModularAudioPath(cables, source = "all") {
   const vcoSources = ["vco.out", "vco2.out", "sub.out", "noise.out"];
   const moleculeSources = ["molecule.out",
     "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"];
-  const pending = source.startsWith("drums.") ? [source] : source === "vco" ? vcoSources :
+  const pending = portById.get(source)?.type === "audio" ? [source] : source === "vco" ? vcoSources :
     source === "molecule" ? moleculeSources :
       [...vcoSources, ...moleculeSources];
   const visited = new Set();

@@ -10,10 +10,16 @@ contextBridge.exposeInMainWorld("kemijski", {
   openPatchPattern: () => ipcRenderer.invoke("patch:open"),
   exportWav: bytes => ipcRenderer.invoke("audio:export", bytes),
   getSettings: () => ipcRenderer.invoke("settings:get"),
+  savePreferences: preferences => ipcRenderer.invoke("settings:preferences", preferences),
   selectPython: () => ipcRenderer.invoke("settings:python"),
   resetPython: () => ipcRenderer.invoke("settings:default-python"),
   isFullscreen: () => ipcRenderer.invoke("window:fullscreen:get"),
   toggleFullscreen: () => ipcRenderer.invoke("window:fullscreen:toggle"),
+  onMenuCommand: callback => {
+    const listener = (_event, command) => callback(command);
+    ipcRenderer.on("menu:command", listener);
+    return () => ipcRenderer.removeListener("menu:command", listener);
+  },
   onFullscreenChange: callback => {
     const listener = (_event, value) => callback(value);
     ipcRenderer.on("window:fullscreen:changed", listener);

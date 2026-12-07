@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import Knob from "./Knob.js";
 
-export default function AudioControls({ state, busy, audio, onPlay, onPause, onStop, onAudio, onExport, getSpectrum }) {
+export default function AudioControls({ state, busy, audio, onToggle, onAudio, onExport, getSpectrum }) {
   const canvas = useRef(null);
   const spectrum = useRef(getSpectrum);
   spectrum.current = getSpectrum;
@@ -30,12 +30,12 @@ export default function AudioControls({ state, busy, audio, onPlay, onPause, onS
   }, []);
   return <footer className="transport">
     <div className="transport-status"><span className={`status-dot ${state === "playing" ? "playing" : ""}`} />
-      <div><strong>{state === "playing" ? "PLAYING" : state === "paused" ? "PAUSED" : "READY"}</strong><small>Three audio layers</small></div>
+      <div><strong>{state === "playing" ? "PLAYING" : "READY"}</strong><small>Three audio layers</small></div>
     </div>
     <div className="transport-buttons">
-      <button className="transport-play" onClick={onPlay} disabled={busy || state === "playing"}>▶ <span>Play</span></button>
-      <button onClick={onPause} disabled={state !== "playing"}>Ⅱ <span>Pause</span></button>
-      <button onClick={onStop}>■ <span>Stop</span></button>
+      <button className="transport-play" onClick={onToggle} disabled={busy}>
+        {state === "playing" ? "■" : "▶"} <span>{state === "playing" ? "Stop" : "Play"}</span>
+      </button>
     </div>
     <div className="transport-volume">
       <button className={audio.muted ? "active-button" : ""} onClick={() => onAudio({ ...audio, muted: !audio.muted })}>

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { validatePatchPattern } from "../src/audio/patchbay.js";
+import { navigationItems } from "../src/navigation.js";
 
 const execFileAsync = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -208,7 +209,21 @@ function registerHandlers() {
     await fs.writeFile(selected.filePath, bytes);
     return true;
   });
-  register("settings:get", async () => ({ pythonPath: (await readJson(settingsPath(), {})).pythonPath || "" }));
+  register("settings:get", async () => {
+    const settings = await readJson(settingsPath(), {});
+    return { pythonPath: settings.pythonPath || "", masterStep: settings.masterStep ?? 0.05,
+      newProjectMode: settings.newProjectMode ?? "current" };
+  });
+  register("settings:preferences", async preferences => {
+    if (!preferences || ![0.01, 0.05, 0.1].includes(preferences.masterStep) ||
+        !["current", "spectrum", "melody", "sequencer", "modular"].includes(preferences.newProjectMode) ||
+        Object.keys(preferences).some(key => !["masterStep", "newProjectMode"].includes(key))) {
+      throw new Error("Invalid application preferences.");
+    }
+    const settings = await readJson(settingsPath(), {});
+    await fs.writeFile(settingsPath(), JSON.stringify({ ...settings, ...preferences }, null, 2), "utf8");
+    return preferences;
+  });
   register("settings:python", async () => {
     const selected = await dialog.showOpenDialog(window, {
       title: "Select a Python 3 executable", properties: ["openFile"],
@@ -222,23 +237,39 @@ function registerHandlers() {
       throw new Error(`Could not start the selected Python: ${error.message}`);
     }
     if (!/^Python 3\./.test(version.stdout.trim())) throw new Error("Select Python version 3.");
-    await fs.writeFile(settingsPath(), JSON.stringify({ pythonPath: executable }, null, 2), "utf8");
+    const settings = await readJson(settingsPath(), {});
+    await fs.writeFile(settingsPath(), JSON.stringify({ ...settings, pythonPath: executable }, null, 2), "utf8");
     return executable;
   });
   register("settings:default-python", async () => {
-    await fs.writeFile(settingsPath(), JSON.stringify({ pythonPath: "" }), "utf8");
+    const settings = await readJson(settingsPath(), {});
+    await fs.writeFile(settingsPath(), JSON.stringify({ ...settings, pythonPath: "" }, null, 2), "utf8");
     return "";
   });
 }
 
 app.whenReady().then(() => {
+  const command = name => () => window?.webContents.send("menu:command", name);
+  const menu = Menu.buildFromTemplate([
+    ...(process.platform === "darwin" ? [{ role: "appMenu", label: "Chem Music Studio live" }] : []),
+    { label: "File", submenu: [
+      { label: "New project", accelerator: "CommandOrControl+N", click: command("n") },
+      { label: "Open project", accelerator: "CommandOrControl+O", click: command("o") },
+      { label: "Save project", accelerator: "CommandOrControl+S", click: command("s") },
+      { label: "Export WAV", accelerator: "CommandOrControl+E", click: command("e") },
+      { type: "separator" },
+      ...navigationItems.map(([id, , label]) => ({ label, click: command(`page:${id}`) })),
+      { type: "separator" }, { role: "close" },
+    ] },
+    { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
+  ]);
+  Menu.setApplicationMenu(menu);
   if (process.platform === "darwin") {
-    const menu = Menu.getApplicationMenu();
-    const appMenu = menu?.items.find(item => item.role === "appmenu");
+    const appMenu = menu?.items.find(item => item.role?.toLowerCase() === "appmenu");
     if (appMenu) {
       appMenu.label = "Chem Music Studio live";
-      for (const item of appMenu.submenu.items) {
-        item.label = item.label.replaceAll(app.getName(), "Chem Music Studio live");
+      for (const item of appMenu.submenu?.items || []) {
+        if (typeof item.label === "string") item.label = item.label.replaceAll(app.getName(), "Chem Music Studio live");
       }
       Menu.setApplicationMenu(menu);
     }

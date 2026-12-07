@@ -182,6 +182,7 @@ nav { display: grid; gap: 5px; }
 .patch-cables path { fill: none; stroke-width: 3; stroke-linecap: round; opacity: .76; pointer-events: stroke; cursor: pointer; }
 .patch-cables-overlay { z-index: 4; }
 .patch-cables-overlay path { pointer-events: none; }
+.patch-cables-overlay .patch-cable-hit { stroke: transparent; stroke-width: 12; stroke-dasharray: none; pointer-events: none; }
 .patch-cables .patch-cable-pending { stroke-dasharray: 6 6; opacity: .9; pointer-events: none; }
 .patch-cable-list { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; }
 .patch-cable-list button { display: inline-flex; gap: 7px; align-items: center; padding: 6px 8px; color: #c4cee0; font-size: 10px; }

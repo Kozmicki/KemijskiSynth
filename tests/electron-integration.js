@@ -37,6 +37,15 @@ try {
   assert.equal(await page.title(), "Chem Music Studio live");
   await page.getByText("CHEM MUSIC STUDIO / LIVE", { exact: true }).waitFor();
   await page.getByText("Chem Music Studio live", { exact: true }).waitFor();
+  const nativeMenu = await app.evaluate(({ Menu }) => {
+    const menu = Menu.getApplicationMenu();
+    const file = menu.items.find(item => item.label === "File");
+    return file.submenu.items.map(item => item.label);
+  });
+  assert.deepEqual(nativeMenu.slice(0, 4), ["New project", "Open project", "Save project", "Export WAV"]);
+  for (const label of ["Studio", "Periodic table", "Molecules", "IR spectra", "Library", "Settings"]) {
+    assert.ok(nativeMenu.includes(label), `File menu missing ${label}`);
+  }
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -49,6 +58,26 @@ try {
   assert.ok(await graph.locator(".peak-marker").count() > 0);
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Space");
+  await page.getByText("PLAYING", { exact: true }).waitFor();
+  await page.keyboard.press("Space");
+  await page.getByText("READY", { exact: true }).waitFor();
+  const masterKeyboard = page.getByLabel("Master Volume");
+  const masterInitial = await masterKeyboard.inputValue();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("-");
+  assert.equal(Number(await masterKeyboard.inputValue()), Number(masterInitial) - 50);
+  await page.keyboard.press("+");
+  assert.equal(await masterKeyboard.inputValue(), masterInitial);
+  await page.keyboard.press("Control+ArrowDown");
+  await page.getByRole("heading", { name: "Periodic table", level: 1 }).waitFor();
+  await page.keyboard.press("Control+ArrowDown");
+  await page.getByRole("heading", { name: "Molecules", level: 1 }).waitFor();
+  await page.keyboard.press("Control+ArrowUp");
+  await page.getByRole("heading", { name: "Periodic table", level: 1 }).waitFor();
+  await page.keyboard.press("Control+ArrowUp");
+  await page.getByRole("heading", { name: "Studio", level: 1 }).waitFor();
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
   await page.waitForFunction(() => {
@@ -63,6 +92,8 @@ try {
   await page.getByText(/Playing IR peak .* cm⁻¹/).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: "New", exact: true }).click();
+  assert.equal(await page.getByLabel("Molecule name").inputValue(), "Water");
+  assert.equal(await page.getByLabel("Molecular formula").inputValue(), "H2O");
   await page.getByRole("button", { name: "Acid preset" }).click();
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Playing [HO] ·/).waitFor({ timeout: 10000 });
@@ -191,15 +222,15 @@ try {
     mixed.fx.distortion.enabled = false;
     mixed.patchbay.cables = mixed.patchbay.cables.filter(cable =>
       cable.to !== "mixer.in" || cable.from === "vco.out");
-    mixed.patchbay.cables.find(cable => cable.from === "vco.out").to = "mixer.ch16.in";
+    mixed.patchbay.cables.find(cable => cable.from === "vco.out").to = "mixer.ch8.in";
     const mixerPlain = await engine.exportWav({}, null, mixed);
-    mixed.mixer.channels[15].level = 0;
+    mixed.mixer.channels[7].level = 0;
     results.mixerFaderSilent = !(await engine.exportWav({}, null, mixed)).slice(44).some(Boolean);
-    mixed.mixer.channels[15].level = 1;
+    mixed.mixer.channels[7].level = 1;
     mixed.mixer.gain = 0;
     results.mixerMasterSilent = !(await engine.exportWav({}, null, mixed)).slice(44).some(Boolean);
     mixed.mixer.gain = 1;
-    mixed.mixer.channels[15].pan = -1;
+    mixed.mixer.channels[7].pan = -1;
     const panned = await engine.exportWav({}, null, mixed);
     const panData = new DataView(panned.buffer, panned.byteOffset);
     let leftSum = 0, rightSum = 0;
@@ -208,14 +239,30 @@ try {
       rightSum += Math.abs(panData.getInt16(offset + 2, true));
     }
     results.mixerPan = { leftSum, rightSum };
-    mixed.mixer.channels[15].pan = 0;
+    mixed.mixer.channels[7].pan = 0;
     results.mixerCv = {};
-    for (const to of ["mixer.ch16.gain", "mixer.ch16.level", "mixer.ch16.pan",
+    for (const to of ["mixer.ch8.gain", "mixer.ch8.level", "mixer.ch8.pan",
       "mixer.master.gain", "mixer.master.level", "mixer.master.pan",
       "vco.octave", "vco.semitone", "vco.fine", "vco.level"]) {
       const patched = structuredClone(mixed);
       patched.patchbay.cables.push({ from: "lfo.cv", to });
       results.mixerCv[to] = meanDifference(mixerPlain, await engine.exportWav({}, null, patched));
+    }
+    results.vcaModules = {};
+    for (const [module, input, output] of [
+      ["vca2", "vca2.in", "vca2.out"], ["vca3", "vca3.in", "vca3.out"],
+      ["vcaMixer", "vcaMixer.ch1.in", "vcaMixer.out"],
+    ]) {
+      const settings = structuredClone(mixed);
+      settings.patchbay.cables = [
+        { from: "vco.out", to: input }, { from: output, to: "output.in" },
+        { from: "seq.pitch", to: "vco.pitch" }, { from: "seq.gate", to: "env.gate" },
+      ];
+      const audible = await engine.exportWav({}, null, settings);
+      if (module === "vcaMixer") settings.modules.vcaMixer.levels[0] = 0;
+      else settings.modules[module].level = 0;
+      const silent = await engine.exportWav({}, null, settings);
+      results.vcaModules[module] = { audible: audible.slice(44).some(Boolean), silent: !silent.slice(44).some(Boolean) };
     }
     const chorusDepth = structuredClone(mixed);
     chorusDepth.fx.chorus.enabled = true;
@@ -586,6 +633,9 @@ try {
   for (const [target, difference] of Object.entries(results.mixerCv)) {
     assert.ok(difference > 1, `${target}: ${difference}`);
   }
+  for (const [module, result] of Object.entries(results.vcaModules)) {
+    assert.ok(result.audible && result.silent, `${module}: audio routing and level control`);
+  }
   assert.ok(results.chorusDepthCv > 1, `Chorus depth CV: ${results.chorusDepthCv}`);
   for (const [target, difference] of Object.entries(results.eventCv)) {
     assert.ok(difference > 1, `${target}: ${difference}`);
@@ -597,7 +647,7 @@ try {
   for (const [name, result] of Object.entries(results.individualDrumCv)) {
     assert.ok(result.silent && result.audible, `${name} individual output and volume CV`);
   }
-  assert.ok(results.liveMixerLevels.channels[15] > 0, "Mixer channel meter");
+  assert.ok(results.liveMixerLevels.channels[7] > 0, "Mixer channel meter");
   assert.ok(results.liveMixerLevels.master > 0, "Mixer master meter");
   for (const [connection, difference] of Object.entries(results.newModules)) {
     assert.ok(difference > 1, `${connection}: ${difference}`);
@@ -736,13 +786,19 @@ try {
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.getByText("Spectrum loaded: Acetone.").waitFor();
-  await page.getByRole("button", { name: /Export WAV/ }).click();
+  await page.keyboard.press("Control+e");
   await page.getByText("WAV exported.").waitFor({ timeout: 60000 });
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
   await page.getByLabel("Play mode").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
-  assert.equal(await page.locator(".mixer-strip").count(), 17);
-  assert.equal(await page.getByLabel("Channel 16 level", { exact: true }).inputValue(), "1");
+  assert.equal(await page.locator(".mixer-strip").count(), 9);
+  assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "1");
+  assert.equal(await page.getByRole("heading", { name: "8-channel mixer" }).count(), 1);
+  for (const [module, ports] of [["vca2", ["in", "out", "level"]],
+    ["vca3", ["in", "out", "level"]],
+    ["vcaMixer", ["ch1.in", "ch1.level", "ch2.in", "ch2.level", "ch3.in", "ch3.level", "ch4.in", "ch4.level", "out"]]]) {
+    for (const port of ports) assert.equal(await page.locator(`[data-port="${module}.${port}"]`).count(), 1);
+  }
   for (const name of ["kick", "snare", "closedHat", "openHat"]) {
     assert.equal(await page.locator(`[data-port="drums.${name}.out"]`).count(), 1);
     assert.equal(await page.locator(`[data-port="drums.${name}.level"]`).count(), 1);
@@ -817,6 +873,19 @@ try {
   assert.ok(new Set(patchbayBorderColors).size >= 3, patchbayBorderColors.join(", "));
   const lfoJack = page.getByLabel("LFO CV out");
   const cutoffJack = page.getByLabel("VCF Cutoff CV input");
+  await lfoJack.click();
+  await cutoffJack.click();
+  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
+  const cableOnRack = page.locator('.patch-cable-hit[aria-label="Disconnect LFO CV out to VCF Cutoff CV"]');
+  await cableOnRack.waitFor();
+  await cableOnRack.scrollIntoViewIfNeeded();
+  const cablePoint = await cableOnRack.evaluate(path => {
+    const point = path.getPointAtLength(path.getTotalLength() * 0.75);
+    const screenPoint = new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM());
+    return { x: screenPoint.x, y: screenPoint.y };
+  });
+  await page.mouse.click(cablePoint.x, cablePoint.y);
+  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor({ state: "detached" });
   await lfoJack.click();
   await cutoffJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
@@ -927,7 +996,7 @@ try {
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.getByLabel("Kick step 1", { exact: true }).click();
-  const channelFader = page.getByLabel("Channel 16 level", { exact: true });
+  const channelFader = page.getByLabel("Channel 8 level", { exact: true });
   await channelFader.focus();
   await channelFader.press("Home");
   for (let i = 0; i < 40; i++) await channelFader.press("ArrowRight");
@@ -944,7 +1013,7 @@ try {
   assert.equal(modularProject.audio.synth.vco.octave, 1);
   assert.equal(modularProject.audio.modules.vco2.octave, 1);
   assert.equal(modularProject.audio.drums.kick[0], true);
-  assert.equal(modularProject.audio.mixer.channels[15].level, 0.4);
+  assert.equal(modularProject.audio.mixer.channels[7].level, 0.4);
   assert.equal(modularProject.audio.drumLevels.kick, 0.99);
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "vcf.cutoff"));
@@ -962,13 +1031,27 @@ try {
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Open", exact: true }).click();
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
-  assert.equal(await page.getByLabel("Channel 16 level", { exact: true }).inputValue(), "0.4");
+  assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → delay feedback" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → env attack" }).waitFor();
   assert.deepEqual(errors, []);
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await page.getByLabel("Master volume keyboard step").selectOption("0.1");
+  await page.getByLabel("Mode for new projects").selectOption("modular");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: /Studio/ }).first().click();
+  await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  await page.getByLabel("Play mode").waitFor();
+  assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
+  await page.getByRole("button", { name: "Save project" }).click();
+  await page.getByText("Project saved.").waitFor();
+  const newModularProject = JSON.parse(await readFile(projectPath, "utf8"));
+  assert.equal(newModularProject.formula, "H2O");
+  assert.equal(newModularProject.moleculeName, "Water");
+  assert.ok(newModularProject.audio.patchbay.cables.length > 0);
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {
   if (app) await app.close();

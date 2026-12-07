@@ -1,11 +1,4 @@
-const items = [
-  ["studio", "◈", "Studio"],
-  ["elements", "▦", "Periodic table"],
-  ["molecules", "⬡", "Molecules"],
-  ["spectrum", "⌁", "IR spectra"],
-  ["library", "▤", "Library"],
-  ["settings", "⚙", "Settings"],
-];
+import { navigationItems } from "../navigation.js";
 
 export default function Sidebar({ page, onSelect }) {
   return <aside className="sidebar">
@@ -13,7 +6,7 @@ export default function Sidebar({ page, onSelect }) {
       <div><strong>Chem Music Studio live</strong></div>
     </div>
     <p className="nav-heading">WORKSPACE</p>
-    <nav>{items.map(([id, icon, title]) =>
+    <nav>{navigationItems.map(([id, icon, title]) =>
       <button key={id} className={`nav-item ${page === id ? "active" : ""}`}
         onClick={() => onSelect(id)} aria-current={page === id ? "page" : undefined}>
         <span className="nav-icon">{icon}</span>{title}

@@ -3,7 +3,7 @@ import { atomVoices } from "./atomSounds.js";
 import { irVoices } from "./irSounds.js";
 import { backgroundVoices } from "./backgroundSound.js";
 import { melodyDuration, melodySequence, sequencerNote, sequencerSequence } from "./melody.js";
-import { hasModularAudioPath, hasPatchCable, initialPatchCables, legacyMixerChannels, mixerChannelCount } from "./patchbay.js";
+import { hasModularAudioPath, hasPatchCable, initialPatchCables, legacyMixerChannels, mixerChannelCount, vcaMixerChannelCount } from "./patchbay.js";
 
 const initialSequencerSteps = [0, 0, 7, 0, 3, 0, 7, 10, 0, 0, 7, 0, 3, 0, 7, 5];
 
@@ -26,6 +26,8 @@ export const initialAudioSettings = {
     lfo3: { enabled: false, waveform: "sine", rate: 0.5, depth: 0 },
     vcf2: { enabled: true, type: "lowpass", cutoff: 8000, q: 1, slope: -24 },
     vcf3: { enabled: true, type: "lowpass", cutoff: 8000, q: 1, slope: -24 },
+    vca2: { level: 1 }, vca3: { level: 1 },
+    vcaMixer: { levels: Array(vcaMixerChannelCount).fill(1) },
   },
   eq: { low: 0, mid: 0, high: 0, lowFrequency: 250, highFrequency: 2500 },
   sequencer: {
@@ -104,8 +106,7 @@ function vcoPitchRatio(settings) {
 
 function vcoSourceAudible(settings) {
   const cables = settings.patchbay.cables;
-  const connected = from => cables.some(cable => cable.from === from &&
-    (cable.to === "mixer.in" || /^mixer\.ch\d+\.in$/.test(cable.to)));
+  const connected = from => hasModularAudioPath(cables, from);
   const canOpen = (level, target) => level > 0 || cables.some(cable => cable.to === target);
   return (canOpen(settings.synth.vco.level, "vco.level") && connected("vco.out")) ||
     (canOpen(settings.modules.vco2.level, "vco2.level") && connected("vco2.out")) ||
@@ -115,8 +116,7 @@ function vcoSourceAudible(settings) {
 
 function moleculeSourceAudible(plan, settings) {
   const cables = settings.patchbay.cables;
-  const connected = from => cables.some(cable => cable.from === from &&
-    (cable.to === "mixer.in" || /^mixer\.ch\d+\.in$/.test(cable.to)));
+  const connected = from => hasModularAudioPath(cables, from);
   const aggregate = connected("molecule.out");
   return ["atoms", "peaks", "background"].some(layer => {
     const port = `molecule.${layer === "atoms" ? "atoms" : layer}.out`;
@@ -433,6 +433,14 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const vca = keep(new Tone.Gain(envelopeControlsVca ? 0 : 1));
   const vcaOutput = keep(new Tone.Gain(settings.synth.vca.level));
   vca.connect(vcaOutput);
+  const extraVcas = Object.fromEntries(["vca2", "vca3"].map(id =>
+    [id, keep(new Tone.Gain(settings.modules[id].level))]));
+  const vcaMixer = keep(new Tone.Gain());
+  const vcaMixerChannels = settings.modules.vcaMixer.levels.map(level => {
+    const channel = keep(new Tone.Gain(level));
+    channel.connect(vcaMixer);
+    return channel;
+  });
   const outputLevel = keep(new Tone.Gain(1));
   const drumBus = keep(new Tone.Gain());
   const drums = {
@@ -666,6 +674,10 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     ["mixer.master.gain", mixerGain.gain, 0, 2, s => s.mixer.gain],
     ["mixer.master.level", mixer.gain, 0, 1, s => s.mixer.level],
     ["mixer.master.pan", mixerPan.pan, -1, 1, s => s.mixer.pan],
+    ...Object.entries(extraVcas).map(([id, node]) =>
+      [`${id}.level`, node.gain, 0, 1, s => s.modules[id].level]),
+    ...vcaMixerChannels.map((channel, index) =>
+      [`vcaMixer.ch${index + 1}.level`, channel.gain, 0, 1, s => s.modules.vcaMixer.levels[index]]),
     ...Object.entries(moleculeLevels).flatMap(([name, level]) => [
       [`molecule.${name}.volume`, level.gain, 0, 1, s => s.layers[name].volume,
         s => s.layers[name].enabled && (!Object.values(s.layers).some(layer => layer.enabled && layer.solo) || s.layers[name].solo)],
@@ -734,6 +746,10 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     "vcf2.in": extraFilters.vcf2.input, "vcf2.out": extraFilters.vcf2.output,
     "vcf3.in": extraFilters.vcf3.input, "vcf3.out": extraFilters.vcf3.output,
     "vca.in": vca, "vca.out": vcaOutput, "output.in": outputLevel, "drums.out": drumBus,
+    ...Object.fromEntries(Object.entries(extraVcas).flatMap(([id, node]) =>
+      [[`${id}.in`, node], [`${id}.out`, node]])),
+    ...Object.fromEntries(vcaMixerChannels.map((node, index) => [`vcaMixer.ch${index + 1}.in`, node])),
+    "vcaMixer.out": vcaMixer,
     ...Object.fromEntries(Object.entries(drumOutputs).map(([name, node]) => [`drums.${name}.out`, node])),
   };
   for (const { from, to } of cables) {
@@ -753,7 +769,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }
   const graph = {
     modular: true, nodes, master, analyser, mixer, mixerGain, mixerPan, mixerChannels, mixerMasterMeter,
-    drumOutputs, envelope, filter, filterInput, filterOutput,
+    drumOutputs, extraVcas, vcaMixerChannels, envelope, filter, filterInput, filterOutput,
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, chorusRate, chorusWet, chorusDepthGain,
     phaser, delay, reverb, gate,
     oscillator, oscillatorGain, secondVco, secondVcoGain, extraFilters, extraLfos,
@@ -930,6 +946,8 @@ function applyModularSettings(graph, settings) {
   graph.mixerGain.gain.value = settings.mixer.gain;
   graph.mixer.gain.value = settings.mixer.level;
   graph.mixerPan.pan.value = settings.mixer.pan;
+  for (const [id, node] of Object.entries(graph.extraVcas)) node.gain.value = settings.modules[id].level;
+  graph.vcaMixerChannels.forEach((node, index) => { node.gain.value = settings.modules.vcaMixer.levels[index]; });
   for (const [name, output] of Object.entries(graph.drumOutputs)) {
     output.gain.value = settings.drumLevels[name] * 0.15;
   }

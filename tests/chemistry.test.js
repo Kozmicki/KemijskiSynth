@@ -48,9 +48,21 @@ test("IR valni broj pretvara se u frekvenciju po zadanoj formuli", () => {
 });
 
 test("projekt čuva postavke i odbija neispravne podatke", () => {
-  const project = { version: 1, formula: "Ca(OH)2", spectrumId: "nist:aceton.jdx",
+  const project = { version: 1, formula: "Ca(OH)2", moleculeName: "Calcium hydroxide", spectrumId: "nist:aceton.jdx",
     audio: structuredClone(initialAudioSettings) };
   assert.deepEqual(validateProject(project), project);
+  const legacyMixerProject = structuredClone(project);
+  legacyMixerProject.audio.mixer.channels.push(...Array.from({ length: 8 }, () =>
+    ({ gain: 1, level: 1, pan: 0 })));
+  assert.equal(validateProject(legacyMixerProject).audio.mixer.channels.length, 8);
+  legacyMixerProject.audio.patchbay.cables.push({ from: "drums.kick.out", to: "mixer.ch16.in" });
+  assert.throws(() => validateProject(legacyMixerProject), /channels 9–16/);
+  const unsupportedMixerPatch = structuredClone(project);
+  unsupportedMixerPatch.audio.patchbay.cables.push({ from: "drums.kick.out", to: "mixer.ch9.in" });
+  assert.throws(() => validateProject(unsupportedMixerPatch), /channels 9–16/);
+  const invalidMoleculeName = structuredClone(project);
+  invalidMoleculeName.moleculeName = "x".repeat(201);
+  assert.throws(() => validateProject(invalidMoleculeName), /valid Chem Music Studio/);
   const savedMaster = structuredClone(project);
   savedMaster.audio.master = 0.75;
   assert.equal(validateProject(savedMaster).audio.master, 0.75);
@@ -122,8 +134,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   invalidDrums.audio.drums.kick.pop();
   assert.throws(() => validateProject(invalidDrums), /drums\.kick/);
   const invalidMixer = structuredClone(project);
-  invalidMixer.audio.mixer.channels[15].gain = 2.1;
-  assert.throws(() => validateProject(invalidMixer), /mixer\.channels\[15\]\.gain/);
+  invalidMixer.audio.mixer.channels[7].gain = 2.1;
+  assert.throws(() => validateProject(invalidMixer), /mixer\.channels\[7\]\.gain/);
   invalidMixer.audio.mixer.channels.pop();
   assert.throws(() => validateProject(invalidMixer), /mixer\.channels/);
   sequencerProject.audio.mode = "sequencer";
@@ -134,6 +146,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
 });
 
 test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
+  assert.equal(initialAudioSettings.mixer.channels.length, 8);
+  assert.equal(initialAudioSettings.modules.vcaMixer.levels.length, 4);
   const cables = validatePatchCables(structuredClone(initialPatchCables));
   assert.ok(hasModularAudioPath(cables));
   const extraRoute = [
@@ -146,10 +160,21 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   ];
   assert.ok(hasModularAudioPath(validatePatchCables(extraRoute), "vco"));
   const routed = [
-    { from: "drums.kick.out", to: "mixer.ch16.in" },
+    { from: "drums.kick.out", to: "mixer.ch8.in" },
     { from: "mixer.out", to: "output.in" },
   ];
   assert.ok(hasModularAudioPath(validatePatchCables(routed), "drums.kick.out"));
+  const extraVcaRoute = [
+    { from: "vco.out", to: "vca2.in" }, { from: "vca2.out", to: "output.in" },
+    { from: "seq.pitch", to: "vco.pitch" }, { from: "seq.gate", to: "env.gate" },
+    { from: "lfo.cv", to: "vca2.level" },
+  ];
+  assert.ok(hasModularAudioPath(validatePatchCables(extraVcaRoute), "vco"));
+  const vcaMixerRoute = [
+    { from: "vco.out", to: "vcaMixer.ch1.in" }, { from: "vcaMixer.out", to: "output.in" },
+    { from: "seq.pitch", to: "vco.pitch" }, { from: "seq.gate", to: "env.gate" },
+  ];
+  assert.ok(hasModularAudioPath(validatePatchCables(vcaMixerRoute), "vco"));
   assert.throws(() => validatePatchCables([
     ...initialPatchCables, { from: "vca.out", to: "mixer.ch1.in" },
   ]), /feedback loops/);

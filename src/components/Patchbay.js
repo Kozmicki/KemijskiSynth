@@ -78,6 +78,27 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
     onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: cables.filter((_, i) => i !== index) } });
   }
 
+  function disconnectCableAtPointer(event) {
+    if (event.target instanceof Element && event.target.closest(".patch-jack")) return;
+    const paths = board.current?.querySelectorAll(".patch-cable-hit") || [];
+    for (const [index, path] of [...paths].entries()) {
+      const matrix = path.getScreenCTM();
+      if (!matrix) continue;
+      const length = path.getTotalLength();
+      const steps = Math.max(24, Math.ceil(length / 8));
+      const hit = Array.from({ length: steps + 1 }, (_, step) => {
+        const point = path.getPointAtLength(length * step / steps).matrixTransform(matrix);
+        return (point.x - event.clientX) ** 2 + (point.y - event.clientY) ** 2 <= 64;
+      }).some(Boolean);
+      if (hit) {
+        event.preventDefault();
+        event.stopPropagation();
+        removeCable(Number(path.dataset.cableIndex));
+        return;
+      }
+    }
+  }
+
   function applyPreset(id) {
     const preset = patchPresets.find(item => item.id === id);
     if (!preset) return;
@@ -159,18 +180,26 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         <button onClick={loadPattern}>Load cable pattern</button>
       </div>
     </div>
-    <p className="hint">Jacks and controls are on their respective modules. Drag an output to a compatible input, or click the output then the input. Click a listed cable to remove it. Patterns change cables only: select the appropriate source and enable any required modules yourself.</p>
+    <p className="hint">Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only: select the appropriate source and enable any required modules yourself.</p>
     <div className="patchbay-scroll">
-      <div className="patchbay-board" ref={board} onPointerMove={movePointer} onScrollCapture={measurePorts}>
+      <div className="patchbay-board" ref={board} onPointerMove={movePointer}
+        onPointerDownCapture={disconnectCableAtPointer} onScrollCapture={measurePorts}>
         {[false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
-          aria-hidden="true" key={String(overlay)}>
+          aria-hidden={!overlay} key={String(overlay)}>
           {cables.map((cable, index) => {
             const start = positions[cable.from];
             const end = positions[cable.to];
             if (!start || !end) return null;
             const signal = portById.get(cable.from).type;
-            return <path key={`${cable.from}-${cable.to}`} d={cablePath(start, end)}
-              stroke={cableColors[signal]} onClick={() => removeCable(index)} />;
+            const label = `Disconnect ${portById.get(cable.from).module} ${portById.get(cable.from).label} to ${portById.get(cable.to).module} ${portById.get(cable.to).label}`;
+            return <g key={`${cable.from}-${cable.to}`}>
+              <path d={cablePath(start, end)} stroke={cableColors[signal]} />
+              {overlay && <path className="patch-cable-hit" data-cable-index={index} d={cablePath(start, end)} pathLength="1"
+                role="button" tabIndex={0} aria-label={label} onClick={() => removeCable(index)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); removeCable(index); }
+                }} />}
+            </g>;
           })}
           {dragging && pointer && positions[dragging] && <path className="patch-cable-pending"
             d={cablePath(positions[dragging], pointer)} stroke={cableColors[portById.get(dragging).type]} />}

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { mixerChannelCount } from "../audio/patchbay.js";
 import Knob from "./Knob.js";
 
 export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
@@ -9,7 +10,7 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
     const update = time => {
       if (time - last >= 100) {
         const levels = getLevels();
-        const values = [...(levels?.channels || Array(16).fill(0)), levels?.master || 0];
+        const values = [...(levels?.channels || Array(mixerChannelCount).fill(0)), levels?.master || 0];
         values.forEach((value, index) => {
           const meter = meters.current[index];
           if (!meter) return;
@@ -34,7 +35,7 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
   </div>;
 
   return <section className="card patch-module patch-module-mixer">
-    <div className="card-heading"><div><p className="eyebrow">AUDIO MIXING</p><h2>16-channel mixer</h2></div></div>
+    <div className="card-heading"><div><p className="eyebrow">AUDIO MIXING</p><h2>8-channel mixer</h2></div></div>
     <p className="hint">Patch audio to a channel input. Legacy mixer input routes sources to channels 1–8.</p>
     <div className="rack-jacks">{renderJack("mixer.in")}{renderJack("mixer.out")}</div>
     <div className="mixer-scroll"><div className="mixer-strips">
@@ -68,7 +69,7 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
         <Knob label="Mixer master level" value={audio.mixer.level} defaultValue={1}
           min={0} max={1} step={0.01} onChange={value => setMaster("level", value)} />
         {renderJack("mixer.master.level")}
-        {meter(16, "Mixer master signal level")}
+        {meter(mixerChannelCount, "Mixer master signal level")}
       </div>
     </div></div>
   </section>;

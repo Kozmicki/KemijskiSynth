@@ -302,6 +302,25 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           <p className="hint">Connect ADSR and LFO CV to VCA jacks in the modular patchbay.</p>
           {jacks(renderJack, ["vca.in", "vca.out", "vca.level"])}
         </div>
+        {renderJack && ["vca2", "vca3"].map(id => <div className={`fx-card patch-module patch-module-${id}`} key={id}>
+          <strong>{id.toUpperCase()} · voltage-controlled amplifier</strong>
+          <Knob label={`${id.toUpperCase()} level`} value={audio.modules[id].level}
+            defaultValue={initialAudioSettings.modules[id].level} min={0} max={1} step={0.01}
+            format={v => `${Math.round(v * 100)}%`} onChange={v => setModule(id, "level", v)} />
+          {jacks(renderJack, [`${id}.in`, `${id}.out`, `${id}.level`])}
+        </div>)}
+        {renderJack && <div className="fx-card patch-module patch-module-vcamixer">
+          <strong>VCA MIXER · four channels</strong>
+          {audio.modules.vcaMixer.levels.map((level, index) => <div key={index}>
+            <Knob label={`VCA mixer channel ${index + 1} level`} value={level}
+              defaultValue={1} min={0} max={1} step={0.01}
+              format={v => `${Math.round(v * 100)}%`} onChange={value => onAudio({ ...audio,
+                modules: { ...audio.modules, vcaMixer: { levels: audio.modules.vcaMixer.levels.map(
+                  (current, i) => i === index ? value : current) } } })} />
+            {jacks(renderJack, [`vcaMixer.ch${index + 1}.in`, `vcaMixer.ch${index + 1}.level`])}
+          </div>)}
+          {jacks(renderJack, ["vcaMixer.out"])}
+        </div>}
         <div className={`fx-card${renderJack ? " patch-module patch-module-eq" : ""}`}>
           <strong>Three-band EQ</strong>
           <div className="knob-grid">

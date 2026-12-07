@@ -83,6 +83,7 @@ function validateAudio(value, reference, path = "") {
 export function validateProject(project) {
   if (!project || typeof project !== "object" || project.version !== 1 ||
       typeof project.formula !== "string" || project.formula.length > 2000 ||
+      (project.moleculeName !== undefined && (typeof project.moleculeName !== "string" || project.moleculeName.length > 200)) ||
       !(project.spectrumId === null || typeof project.spectrumId === "string")) {
     throw new Error("File is not a valid Chem Music Studio live version 1 project.");
   }
@@ -96,10 +97,35 @@ export function validateProject(project) {
     throw new Error("Missing audio settings.");
   }
   const migratedAudio = { ...audio };
+  if (Array.isArray(migratedAudio.patchbay?.cables) &&
+      migratedAudio.patchbay.cables.some(cable =>
+        typeof cable?.to === "string" && /^mixer\.ch(?:9|1[0-6])\./.test(cable.to))) {
+    throw new Error("This project uses mixer channels 9–16 and cannot be opened in the 8-channel mixer.");
+  }
   if (!Object.hasOwn(migratedAudio, "modules")) migratedAudio.modules = structuredClone(initialAudioSettings.modules);
+  else if (migratedAudio.modules && typeof migratedAudio.modules === "object" && !Array.isArray(migratedAudio.modules)) {
+    migratedAudio.modules = { ...migratedAudio.modules };
+    for (const id of ["vca2", "vca3", "vcaMixer"]) {
+      if (!Object.hasOwn(migratedAudio.modules, id)) migratedAudio.modules[id] = structuredClone(initialAudioSettings.modules[id]);
+      else if (migratedAudio.modules[id] && typeof migratedAudio.modules[id] === "object" &&
+          !Array.isArray(migratedAudio.modules[id])) {
+        migratedAudio.modules[id] = { ...initialAudioSettings.modules[id], ...migratedAudio.modules[id] };
+      }
+    }
+  }
   if (!Object.hasOwn(migratedAudio, "drums")) migratedAudio.drums = structuredClone(initialAudioSettings.drums);
   if (!Object.hasOwn(migratedAudio, "drumLevels")) migratedAudio.drumLevels = structuredClone(initialAudioSettings.drumLevels);
   if (!Object.hasOwn(migratedAudio, "mixer")) migratedAudio.mixer = structuredClone(initialAudioSettings.mixer);
+  else if (migratedAudio.mixer && Array.isArray(migratedAudio.mixer.channels) &&
+      migratedAudio.mixer.channels.length === 16) {
+    const extras = migratedAudio.mixer.channels.slice(8);
+    const used = extras.some((channel, index) => {
+      const validated = validateAudio(channel, initialAudioSettings.mixer.channels[0], `mixer.channels[${index + 8}]`);
+      return validated.gain !== 1 || validated.level !== 1 || validated.pan !== 0;
+    });
+    if (used) throw new Error("This project uses mixer channels 9–16 and cannot be opened in the 8-channel mixer.");
+    migratedAudio.mixer = { ...migratedAudio.mixer, channels: migratedAudio.mixer.channels.slice(0, 8) };
+  }
   if (!Object.hasOwn(migratedAudio, "mode")) migratedAudio.mode = initialAudioSettings.mode;
   if (!Object.hasOwn(migratedAudio, "acid")) migratedAudio.acid = { ...initialAudioSettings.acid };
   if (!Object.hasOwn(migratedAudio, "synth")) migratedAudio.synth = structuredClone(initialAudioSettings.synth);
@@ -134,7 +160,7 @@ export function validateProject(project) {
     migratedAudio.filter = { ...migratedAudio.filter, slope: -12 };
   }
   return {
-    version: 1, formula: project.formula, spectrumId: project.spectrumId,
+    version: 1, formula: project.formula, moleculeName: project.moleculeName ?? "", spectrumId: project.spectrumId,
     audio: validateAudio(migratedAudio, initialAudioSettings),
   };
 }

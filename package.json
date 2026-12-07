@@ -37,6 +37,7 @@
       "dist/**/*",
       "desktop/**/*",
       "src/audio/patchbay.js",
+      "src/navigation.js",
       "package.json"
     ],
     "extraResources": [

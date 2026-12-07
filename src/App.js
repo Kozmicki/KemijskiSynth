@@ -12,14 +12,16 @@ import Library from "./components/Library.js";
 import { parseFormula, formatFormula } from "./chemistry/formulas.js";
 import { validateProject } from "./chemistry/projects.js";
 import { AudioEngine, initialAudioSettings } from "./audio/audioEngine.js";
+import { randomPatchCables } from "./audio/patchbay.js";
+import { navigationItems } from "./navigation.js";
 
-const titles = { studio: "Studio", elements: "Periodic table", molecules: "Molecules",
-  spectrum: "IR spectra", library: "Library", settings: "Settings" };
+const titles = Object.fromEntries(navigationItems.map(([id, , title]) => [id, title]));
 const api = window.kemijski;
 
 export default function App() {
   const [page, setPage] = useState("studio");
   const [formula, setFormula] = useState("H2O");
+  const [moleculeName, setMoleculeName] = useState("Water");
   const [selectedElement, setSelectedElement] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [spectrumId, setSpectrumId] = useState(null);
@@ -31,6 +33,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [loadingSpectrum, setLoadingSpectrum] = useState(false);
   const [pythonPath, setPythonPath] = useState("");
+  const [preferences, setPreferences] = useState({ masterStep: 0.05, newProjectMode: "current" });
   const [status, setStatus] = useState("Select a molecule or elements and start playback.");
   const [error, setError] = useState("");
   const engine = useRef(null);
@@ -44,7 +47,18 @@ export default function App() {
   }, [formula]);
 
   shortcuts.current = {
-    s: saveProject, o: openProject, n: newProject, f: toggleFullscreen,
+    s: saveProject, o: openProject, n: newProject, f: toggleFullscreen, e: exportAudio,
+    toggle: togglePlayback,
+    volume: delta => changeAudio({ ...audio, master: Math.max(0, Math.min(1,
+      Math.round((audio.master + delta * preferences.masterStep) * 100) / 100)) }),
+    navigate: delta => setPage(current => {
+      const index = navigationItems.findIndex(([id]) => id === current);
+      return navigationItems[(index + delta + navigationItems.length) % navigationItems.length][0];
+    }),
+    menu: command => {
+      if (command.startsWith("page:") && titles[command.slice(5)]) setPage(command.slice(5));
+      else if (shortcuts.current[command]) shortcuts.current[command]();
+    },
   };
 
   function report(message) { setError(""); setStatus(message); }
@@ -78,20 +92,41 @@ export default function App() {
   useEffect(() => {
     if (!api) { fail(new Error("The interface is only available in the Electron application.")); return; }
     api.listSpectra().then(setCatalog).catch(fail);
-    api.getSettings().then(result => setPythonPath(result.pythonPath)).catch(fail);
+    api.getSettings().then(result => {
+      setPythonPath(result.pythonPath);
+      setPreferences({ masterStep: result.masterStep, newProjectMode: result.newProjectMode });
+    }).catch(fail);
     api.isFullscreen().then(setFullscreen).catch(fail);
     const unsubscribeFullscreen = api.onFullscreenChange(setFullscreen);
+    const unsubscribeMenu = api.onMenuCommand(command => shortcuts.current.menu(command));
     const activeEngine = engine.current;
-    return () => { activeEngine.stop(); unsubscribeFullscreen(); };
+    return () => { activeEngine.stop(); unsubscribeFullscreen(); unsubscribeMenu(); };
   }, []);
 
   useEffect(() => {
     const onShortcut = event => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
-      const command = event.key.toLowerCase();
-      if (!["s", "o", "n", "f"].includes(command)) return;
-      event.preventDefault();
-      shortcuts.current[command]();
+      if (event.altKey) return;
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.repeat) {
+        const command = event.key.toLowerCase();
+        if (["s", "o", "n", "f", "e"].includes(command)) {
+          event.preventDefault();
+          shortcuts.current[command]();
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          shortcuts.current.navigate(event.key === "ArrowUp" ? -1 : 1);
+        }
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest("input, textarea, select, button, [contenteditable='true'], [role='button']")) return;
+      if (event.key === " " && !event.repeat) {
+        event.preventDefault();
+        shortcuts.current.toggle();
+      } else if (["+", "-", "Add", "Subtract"].includes(event.key)) {
+        event.preventDefault();
+        shortcuts.current.volume(event.key === "+" || event.key === "Add" ? 1 : -1);
+      }
     };
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
@@ -119,6 +154,7 @@ export default function App() {
           parseFormula(nextFormula);
           setFormula(nextFormula);
         }
+        setMoleculeName(result.library.name || "");
       }
       report(`Spectrum loaded: ${result.library.name}.`);
     } catch (exception) {
@@ -160,7 +196,7 @@ export default function App() {
   }
 
   async function play() {
-    if (busy) return;
+    if (busy || loadingSpectrum) return;
     if (parsed.error) { fail(new Error(parsed.error)); return; }
     const token = ++playToken.current;
     setBusy(true);
@@ -175,6 +211,7 @@ export default function App() {
   }
 
   async function exportAudio() {
+    if (busy || loadingSpectrum) return;
     if (parsed.error) { fail(new Error(parsed.error)); return; }
     setBusy(true);
     try {
@@ -190,10 +227,14 @@ export default function App() {
     spectrumToken.current++;
     stopAll();
     setFormula("H2O");
+    setMoleculeName("Water");
     setSpectrumId(null);
     setSpectrum(null);
     setLoadingSpectrum(false);
-    setAudio(structuredClone(initialAudioSettings));
+    const next = structuredClone(initialAudioSettings);
+    next.mode = preferences.newProjectMode === "current" ? audio.mode : preferences.newProjectMode;
+    if (next.mode === "modular") next.patchbay.cables = randomPatchCables(next.patchbay.source);
+    setAudio(next);
     setSelectedElement(null);
     report("New project.");
   }
@@ -201,7 +242,7 @@ export default function App() {
   async function saveProject() {
     try {
       if (parsed.error) throw new Error(parsed.error);
-      const project = validateProject({ version: 1, formula, spectrumId, audio });
+      const project = validateProject({ version: 1, formula, moleculeName, spectrumId, audio });
       report("Saving project...");
       if (await api.saveProject(project)) report("Project saved.");
       else report("Project save canceled.");
@@ -216,6 +257,7 @@ export default function App() {
       stopAll();
       spectrumToken.current++;
       setFormula(project.formula);
+      setMoleculeName(project.moleculeName);
       setAudio(project.audio);
       setSpectrum(null);
       setSpectrumId(project.spectrumId);
@@ -236,8 +278,19 @@ export default function App() {
     } catch (exception) { fail(exception); }
   }
 
-  const editor = <MoleculeEditor formula={formula} counts={parsed.counts} formulaError={parsed.error}
-    onFormula={changeFormula} onChangeCount={changeCount} onOpenElements={() => setPage("elements")} />;
+  function togglePlayback() {
+    if (busy || loadingSpectrum) return;
+    if (playback === "playing") { stopAll(); report("Audio stopped."); }
+    else play();
+  }
+
+  async function changePreferences(next) {
+    try { setPreferences(await api.savePreferences(next)); report("Application settings saved."); }
+    catch (exception) { fail(exception); }
+  }
+
+  const editor = <MoleculeEditor formula={formula} moleculeName={moleculeName} counts={parsed.counts} formulaError={parsed.error}
+    onFormula={changeFormula} onName={setMoleculeName} onChangeCount={changeCount} onOpenElements={() => setPage("elements")} />;
   const info = <MoleculeInfo spectrum={spectrum} counts={parsed.counts} />;
   const library = <Library items={catalog} selectedId={spectrumId} onImport={importSpectrum}
     onSelect={id => { loadSpectrum(id); setPage("spectrum"); }} busy={loadingSpectrum} />;
@@ -261,19 +314,19 @@ export default function App() {
           <section className="card"><p className="eyebrow">QUICK SELECT</p><h2>Common formulas</h2>
             <div className="button-group">{[["Water", "H2O"], ["Acetone", "C3H6O"], ["Ethanol", "C2H6O"],
               ["Glucose", "C6H12O6"], ["Calcium hydroxide", "Ca(OH)2"]].map(([name, value]) =>
-              <button key={value} onClick={() => { changeFormula(value); report(`Formula: ${name}.`); }}>{name} · {value}</button>)}</div>
+              <button key={value} onClick={() => { changeFormula(value); setMoleculeName(name); report(`Formula: ${name}.`); }}>{name} · {value}</button>)}</div>
             <p className="hint">Changing the formula does not change the selected spectrum; load a matching spectrum from the library.</p>
           </section></>}
         {page === "spectrum" && <><SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />{info}</>}
         {page === "library" && library}
         {page === "settings" && <Settings pythonPath={pythonPath} audio={audio} onAudio={changeAudio}
+          preferences={preferences} onPreferences={changePreferences}
           onChoosePython={async () => { try { const result = await api.selectPython(); if (result !== null) { setPythonPath(result); report("Python selected."); } } catch (exception) { fail(exception); } }}
           onResetPython={async () => { try { setPythonPath(await api.resetPython()); report("Using automatic Python selection."); } catch (exception) { fail(exception); } }} />}
       </div>
     </main>
-    <AudioControls state={playback} busy={busy || loadingSpectrum} audio={audio} onAudio={changeAudio} onPlay={play}
+    <AudioControls state={playback} busy={busy || loadingSpectrum} audio={audio} onAudio={changeAudio} onToggle={togglePlayback}
       getSpectrum={() => engine.current.spectrum()}
-      onPause={() => { stopAll("paused"); report("Paused. Play restarts the layers."); }}
-      onStop={() => { stopAll(); report("Audio stopped."); }} onExport={exportAudio} />
+      onExport={exportAudio} />
   </div>;
 }
