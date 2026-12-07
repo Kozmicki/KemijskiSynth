@@ -13,7 +13,7 @@
   --mint: #58dac6;
   --gold: #f0bc72;
   --danger: #ff929c;
-  --patch-audio-color: var(--blue);
-  --patch-cv-color: var(--gold);
-  --patch-gate-color: var(--purple);
+  --patch-audio-color: var(--gold);
+  --patch-cv-color: var(--purple);
+  --patch-gate-color: #57d8c5;
 }

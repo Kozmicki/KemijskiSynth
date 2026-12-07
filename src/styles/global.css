@@ -70,9 +70,9 @@ nav { display: grid; gap: 5px; }
 .layer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .layer-card, .fx-card { background: linear-gradient(155deg, #172436, #121b29); border: 1px solid #2c4054; border-radius: 12px; padding: 16px; min-width: 0; box-shadow: inset 0 1px #ffffff08; }
 .layer-card { border-top: 2px solid var(--panel-accent, var(--mint)); }
-.layer-card:nth-child(1) { --panel-accent: #57d8c5; }
-.layer-card:nth-child(2) { --panel-accent: #b394ff; }
-.layer-card:nth-child(3) { --panel-accent: #f0bc72; }
+.layer-card:nth-child(1) { --panel-accent: var(--patch-gate-color); }
+.layer-card:nth-child(2) { --panel-accent: var(--patch-cv-color); }
+.layer-card:nth-child(3) { --panel-accent: var(--patch-audio-color); }
 .layer-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .layer-top small { color: var(--panel-accent); font-size: 9px; letter-spacing: .1em; }
 .layer-top h3 { margin-top: 4px; }

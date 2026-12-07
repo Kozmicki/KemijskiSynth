@@ -876,15 +876,21 @@ try {
   await lfoJack.click();
   await cutoffJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
-  const signalColors = await page.evaluate(() => Object.fromEntries(["audio", "cv", "gate"].map(type => {
-    const jack = document.querySelector(`.patch-jack.${type}`);
-    const wire = document.querySelector(`.patch-wire.patch-cable-${type}`);
-    return [type, {
-      jack: getComputedStyle(jack).borderTopColor,
-      cable: getComputedStyle(wire).stroke,
-    }];
-  })));
-  assert.ok(Object.values(signalColors).every(({ jack, cable }) => jack === cable), JSON.stringify(signalColors));
+  const signalColors = await page.evaluate(() => {
+    const layers = [...document.querySelectorAll(".patch-mix-engine .layer-card")];
+    return Object.fromEntries(["audio", "cv", "gate"].map((type, index) => {
+      const jack = document.querySelector(`.patch-jack.${type}`);
+      const wire = document.querySelector(`.patch-wire.patch-cable-${type}`);
+      const referenceLayer = layers[type === "audio" ? 2 : type === "cv" ? 1 : 0];
+      return [type, {
+        jack: getComputedStyle(jack).borderTopColor,
+        cable: getComputedStyle(wire).stroke,
+        layer: getComputedStyle(referenceLayer).borderTopColor,
+      }];
+    }));
+  });
+  assert.ok(Object.values(signalColors).every(({ jack, cable, layer }) =>
+    jack === cable && cable === layer), JSON.stringify(signalColors));
   assert.equal(new Set(Object.values(signalColors).map(({ jack }) => jack)).size, 3, JSON.stringify(signalColors));
   const cableOnRack = page.locator('.patch-cable-hit[aria-label="Disconnect LFO CV out to VCF Cutoff CV"]');
   await cableOnRack.waitFor();
