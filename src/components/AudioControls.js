@@ -1,7 +1,33 @@
+import { useEffect, useRef } from "react";
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import Knob from "./Knob.js";
 
-export default function AudioControls({ state, busy, audio, onPlay, onPause, onStop, onAudio, onExport }) {
+export default function AudioControls({ state, busy, audio, onPlay, onPause, onStop, onAudio, onExport, getSpectrum }) {
+  const canvas = useRef(null);
+  const spectrum = useRef(getSpectrum);
+  spectrum.current = getSpectrum;
+  useEffect(() => {
+    let frame;
+    const draw = () => {
+      const context = canvas.current?.getContext("2d");
+      if (!context) return;
+      const { width, height } = canvas.current;
+      context.clearRect(0, 0, width, height);
+      const values = spectrum.current();
+      if (values) {
+        context.fillStyle = "#63d8b7";
+        const bars = 24;
+        for (let i = 0; i < bars; i++) {
+          const index = Math.floor((values.length - 1) * (i / (bars - 1)) ** 2);
+          const level = Math.max(0, Math.min(1, (values[index] + 90) / 90));
+          context.fillRect(i * width / bars, height * (1 - level), width / bars - 1, height * level);
+        }
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return <footer className="transport">
     <div className="transport-status"><span className={`status-dot ${state === "playing" ? "playing" : ""}`} />
       <div><strong>{state === "playing" ? "PLAYING" : state === "paused" ? "PAUSED" : "READY"}</strong><small>Three audio layers</small></div>
@@ -20,6 +46,15 @@ export default function AudioControls({ state, busy, audio, onPlay, onPause, onS
           min={0} max={1} step={0.01} onChange={value => onAudio({ ...audio, master: value })} />
         <output>{Math.round(audio.master * 100)}%</output>
       </div>
+      <div className="transport-eq">
+        {["high", "mid", "low"].map(band => <div className="transport-eq-band" key={band}>
+          <span>{band.toUpperCase()}</span>
+          <Knob compact label={`Master EQ ${band}`} value={audio.eq[band]} defaultValue={initialAudioSettings.eq[band]}
+            min={-18} max={18} step={0.5}
+            onChange={value => onAudio({ ...audio, eq: { ...audio.eq, [band]: value } })} />
+        </div>)}
+      </div>
+      <canvas className="spectrum-analyzer" ref={canvas} width="96" height="36" role="img" aria-label="Output spectrum analyzer" />
     </div>
     <button className="export-button" onClick={onExport} disabled={busy}>↓ Export WAV</button>
   </footer>;

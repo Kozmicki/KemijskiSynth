@@ -267,6 +267,7 @@ export default function App() {
       </div>
     </main>
     <AudioControls state={playback} busy={busy || loadingSpectrum} audio={audio} onAudio={changeAudio} onPlay={play}
+      getSpectrum={() => engine.current.spectrum()}
       onPause={() => { stopAll("paused"); report("Paused. Play restarts the layers."); }}
       onStop={() => { stopAll(); report("Audio stopped."); }} onExport={exportAudio} />
   </div>;

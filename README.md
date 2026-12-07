@@ -15,7 +15,7 @@ The first install downloads Electron.
 
 ## Using the studio
 
-Enter a molecular formula, including nested parentheses, or click elements in the periodic table to add and preview atoms. Select or import a JCAMP spectrum in the library. Mix Engine controls the three independent atomic, IR peak and IR background layers, including volume, pan and solo. The transport provides Play, Pause, Stop, master, mute and WAV export. Pause stops the sound; Play restarts the layers.
+Enter a molecular formula, including nested parentheses, or click elements in the periodic table to add and preview atoms. Select or import a JCAMP spectrum in the library. Mix Engine controls the three independent atomic, IR peak and IR background layers, including volume, pan and solo. The transport provides Play, Pause, Stop, master, mute, high/mid/low EQ, a live output spectrum display and WAV export. The master defaults to 100%; existing projects retain their saved level. Pause stops the sound; Play restarts the layers.
 
 Projects are JSON files containing the formula, spectrum identifier and settings, not the audio or the imported spectrum itself. Older projects remain compatible. To transfer a project, import the same custom `.jdx` file on the destination computer. WAV export is stereo, 44.1 kHz, 16-bit. Set the duration of simultaneous layers in Settings.
 

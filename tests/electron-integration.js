@@ -51,6 +51,11 @@ try {
   await page.getByRole("button", { name: /Studio/ }).first().click();
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector(".spectrum-analyzer");
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    return pixels.some((value, index) => index % 4 === 3 && value > 0);
+  });
   await page.getByRole("button", { name: /Stop/ }).click();
   await page.getByText("READY", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Acid preset" }).click();
@@ -507,10 +512,17 @@ try {
   assert.equal(await layerVolumeKnob.inputValue(), "700");
   const masterKnob = page.getByLabel("Master Volume");
   await masterKnob.focus();
-  await masterKnob.press("ArrowRight");
-  assert.equal(await masterKnob.inputValue(), "760");
+  await masterKnob.press("ArrowLeft");
+  assert.equal(await masterKnob.inputValue(), "990");
   await masterKnob.dblclick();
-  assert.equal(await masterKnob.inputValue(), "750");
+  assert.equal(await masterKnob.inputValue(), "1000");
+  const masterLow = page.getByLabel("Master EQ low");
+  const defaultLowPosition = await masterLow.inputValue();
+  await masterLow.focus();
+  await masterLow.press("ArrowRight");
+  assert.notEqual(await masterLow.inputValue(), defaultLowPosition);
+  await masterLow.dblclick();
+  assert.equal(await masterLow.inputValue(), await page.getByLabel("Low", { exact: true }).inputValue());
   await page.getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Step \d+ · /).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Stop/ }).click();
@@ -556,6 +568,8 @@ try {
   for (const id of portIds) {
     assert.equal(await page.locator(`[data-port="${id}"]`).count(), 1, `${id}: unique jack`);
   }
+  assert.ok(await page.locator(".patch-port-row.input small").evaluateAll(nodes => nodes.every(node => node.textContent === "IN")));
+  assert.ok(await page.locator(".patch-port-row.output small").evaluateAll(nodes => nodes.every(node => node.textContent === "OUT")));
   await page.waitForFunction(() => {
     const board = document.querySelector(".patchbay-board");
     const bounds = board.getBoundingClientRect();

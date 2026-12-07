@@ -126,7 +126,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         aria-label={`${port.module} ${port.label} input`} title={`${port.label} · ${port.type.toUpperCase()}`}
         onPointerUp={() => connect(dragging, id)}
         onClick={() => connect(dragging, id)} />}
-      <span>{port.label}</span>
+      <span>{port.label} <small>{port.direction === "input" ? "IN" : "OUT"}</small></span>
       {port.direction === "output" && <button className={`patch-jack ${port.type}`}
         data-port={id} ref={element => element
           ? portElements.current.set(id, element) : portElements.current.delete(id)}

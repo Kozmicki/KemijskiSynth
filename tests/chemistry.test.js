@@ -51,6 +51,9 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   const project = { version: 1, formula: "Ca(OH)2", spectrumId: "nist:aceton.jdx",
     audio: structuredClone(initialAudioSettings) };
   assert.deepEqual(validateProject(project), project);
+  const savedMaster = structuredClone(project);
+  savedMaster.audio.master = 0.75;
+  assert.equal(validateProject(savedMaster).audio.master, 0.75);
   assert.throws(() => validateProject({ ...project, formula: "Ca(OH" }));
   assert.throws(() => validateProject({ ...project, spectrumId: "nist:../aceton.jdx" }));
   assert.throws(() => validateProject({ ...project, audio: { ...project.audio, master: 4 } }));

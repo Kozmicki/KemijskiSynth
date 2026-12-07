@@ -8,7 +8,7 @@ import { hasModularAudioPath, hasPatchCable, initialPatchCables } from "./patchb
 const initialSequencerSteps = [0, 0, 7, 0, 3, 0, 7, 10, 0, 0, 7, 0, 3, 0, 7, 5];
 
 export const initialAudioSettings = {
-  master: 0.75, muted: false, waveform: "sine",
+  master: 1, muted: false, waveform: "sine",
   attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.3,
   duration: 8, bpm: 112, mode: "spectrum",
   patchbay: { source: "vco", cables: initialPatchCables },
@@ -122,6 +122,8 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
   const nodes = [];
   const keep = node => { nodes.push(node); return node; };
   const master = keep(new Tone.Gain(settings.muted ? 0 : settings.master * 0.65)).toDestination();
+  const analyser = keep(new Tone.Analyser("fft", 64));
+  master.connect(analyser);
   const input = keep(new Tone.Gain());
   const filter = keep(new Tone.Filter({ type: settings.filter.type, frequency: settings.filter.cutoff,
     Q: settings.filter.q, rolloff: settings.filter.slope }));
@@ -217,7 +219,7 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
       for (const oscillator of [...mainOscillators, ...subOscillators]) lfo.connect(oscillator.detune);
     }
   }
-  const graph = { nodes, master, input, filter, filterEnvelope, filterEnvelopeGain, vcfEnvelope, vcfEnvelopeGain,
+  const graph = { nodes, master, analyser, input, filter, filterEnvelope, filterEnvelopeGain, vcfEnvelope, vcfEnvelopeGain,
     dry, filtered, eq, distortion, chorus, phaser,
     delay, reverb, gate, layers, mainOscillators, subOscillators, subGains, layerNoises,
     lfo, plan, sequence, settings };
@@ -335,6 +337,8 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const keep = node => { nodes.push(node); return node; };
   const cables = settings.patchbay.cables;
   const master = keep(new Tone.Gain(settings.muted ? 0 : settings.master * 0.65)).toDestination();
+  const analyser = keep(new Tone.Analyser("fft", 64));
+  master.connect(analyser);
   const mixer = keep(new Tone.Gain());
   const envelope = keep(new Tone.AmplitudeEnvelope({
     attack: settings.attack, decay: settings.decay, sustain: settings.sustain, release: settings.release,
@@ -518,7 +522,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     noise.stop(stopTime);
   }
   const graph = {
-    modular: true, nodes, master, mixer, envelope, filter, filterInput, filterOutput,
+    modular: true, nodes, master, analyser, mixer, envelope, filter, filterInput, filterOutput,
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, phaser, delay, reverb, gate,
     oscillator, oscillatorGain, subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners,
     plan,
@@ -786,6 +790,10 @@ export class AudioEngine {
   previewGraph = null;
   generation = 0;
   previewGeneration = 0;
+
+  spectrum() {
+    return (this.graph || this.previewGraph)?.analyser.getValue() || null;
+  }
 
   async play(counts, spectrum, settings, onNote = null) {
     const generation = this.generation;

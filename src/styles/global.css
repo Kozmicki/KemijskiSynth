@@ -226,6 +226,10 @@ nav { display: grid; gap: 5px; }
 .transport-volume { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .master-control { display: flex; align-items: center; gap: 7px; color: #a7b9cc; font-size: 9px; font-weight: 700; }
 .master-control output { min-width: 30px; color: #d9e8f4; font-variant-numeric: tabular-nums; }
+.transport-eq { display: flex; gap: 5px; }
+.transport-eq-band { display: flex; flex-direction: column; align-items: center; gap: 2px; color: #a7b9cc; font-size: 9px; font-weight: 700; }
+.spectrum-analyzer { width: 96px; height: 36px; border: 1px solid #34465e; border-radius: 4px; background: #0c1522; }
+.transport { overflow-x: auto; }
 .active-button { border-color: var(--danger); color: #ffc0c5; background: #38212d; }
 .export-button { white-space: nowrap; }
 @media (max-width: 1180px) {
