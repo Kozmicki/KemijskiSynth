@@ -137,6 +137,8 @@ nav { display: grid; gap: 5px; }
 .patchbay-controls select { max-width: 220px; }
 .patchbay-scroll { overflow-x: auto; margin: 0 -4px; padding: 4px; }
 .patchbay-board { position: relative; min-width: 930px; }
+.patch-mix-engine { position: relative; z-index: 2; padding: 10px 8px; }
+.patch-mix-engine .layer-card .patch-port-row { margin-top: 16px; padding-top: 8px; border-top: 1px solid #39465e; height: 34px; }
 .patch-module-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 48px 14px; padding: 10px 8px; }
 .patch-module { --module-accent: var(--mint); min-height: 132px; padding: 12px; border: 1px solid #39465e; border-top: 3px solid var(--module-accent); border-radius: 9px; background: color-mix(in srgb, var(--module-accent) 7%, #192130); }
 .patch-module-molecule, .patch-module-adsr, .patch-module-lfo, .patch-module-output,

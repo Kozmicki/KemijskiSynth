@@ -2,9 +2,9 @@ import { useState } from "react";
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import { sequencerPatterns } from "../audio/melody.js";
 import Knob from "./Knob.js";
+import MixEngine from "./MixEngine.js";
 import Patchbay from "./Patchbay.js";
 
-const layerTitles = { atoms: ["Atomski sloj", "ELEMENTI"], peaks: ["IR vrhovi", "DETALJI SPEKTRA"], background: ["Pozadinski IR", "36 PODRUČJA"] };
 const sequencerNotes = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 function sequencerNoteName(note) {
@@ -15,8 +15,6 @@ function sequencerNoteName(note) {
 export default function Synthesizer({ audio, onAudio, spectrum, counts, currentNote }) {
   const [selectedStep, setSelectedStep] = useState(0);
   const set = (key, value) => onAudio({ ...audio, [key]: value });
-  const setLayer = (name, key, value) => onAudio({ ...audio,
-    layers: { ...audio.layers, [name]: { ...audio.layers[name], [key]: value } } });
   const setFilter = (key, value) => onAudio({ ...audio, filter: { ...audio.filter, [key]: value } });
   const setAcid = (key, value) => onAudio({ ...audio, acid: { ...audio.acid, [key]: value } });
   const setSynth = (key, value) => onAudio({ ...audio, synth: { ...audio.synth, [key]: value } });
@@ -34,11 +32,6 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       stepIndex === index ? { ...step, [key]: value } : step) } });
   const setFx = (name, key, value) => onAudio({ ...audio,
     fx: { ...audio.fx, [name]: { ...audio.fx[name], [key]: value } } });
-  const sizes = {
-    atoms: Object.values(counts).reduce((sum, count) => sum + count, 0),
-    peaks: spectrum?.peaks?.length || 0,
-    background: spectrum?.background?.length || 0,
-  };
   const acidSource = spectrum?.peaks?.length ? "peaks" : "atoms";
   const activeStep = audio.sequencer.steps[selectedStep];
   const selectedPattern = sequencerPatterns.find(pattern =>
@@ -89,7 +82,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           <option value="modular">Modularni rack · Eurorack-style</option>
         </select></div>
       <p className="hint">{audio.mode === "modular"
-        ? "Samostalni modularni synth svira sekvencer kroz patchirane VCO, envelope, filter i VCA module. Kemijski slojevi ostaju dostupni u drugim načinima rada."
+        ? "Modularni synth svira VCO, molekulske slojeve ili oba izvora kroz patchirane module."
         : audio.mode === "sequencer"
         ? "Samostalni monofoni sekvencer svira odabrane korake; drugi uključeni slojevi mogu svirati istodobno."
         : "Melodija koristi IR vrhove ako su uključeni, dostupni i čujni prema Solo postavkama; inače svira atome. Tonovi se preslikavaju u C-mol ljestvicu. Drugi uključeni slojevi sviraju istodobno."}</p>
@@ -102,7 +95,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         : "Trenutačni ton: —"}</div>
       {audio.mode === "melody" && <p className="hint">Za promjenu izvora melodije zaustavite reprodukciju i ponovno pritisnite Play. IR vrh nije moguće pouzdano pripisati pojedinom atomu.</p>}
     </section>
-    {audio.mode === "modular" && <Patchbay audio={audio} onAudio={onAudio} />}
+    {audio.mode === "modular" && <Patchbay audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
     {(audio.mode === "sequencer" || audio.mode === "modular") && <section className="card">
       <div className="card-heading"><div><p className="eyebrow">MONOFONI STEP SEQUENCER</p><h2>32 koraka</h2></div>
         <div className="sequence-selectors">
@@ -148,29 +141,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <button onClick={() => setBassPreset(true)}>Mother-32-inspired preset</button>
       </div>
     </section>}
-    <section className="card">
-      <div className="card-heading"><div><p className="eyebrow">MIX ENGINE</p><h2>Zvučni slojevi</h2></div>
-        <span className="pill">Neovisni glasovi</span></div>
-      <div className="layer-grid">{Object.entries(layerTitles).map(([name, [title, subtitle]]) => {
-        const layer = audio.layers[name];
-        return <div className="layer-card" key={name}>
-          <div className="layer-top"><div><small>{subtitle}</small><h3>{title}</h3></div><b className="count-badge">{sizes[name]}</b></div>
-          <div className="inline-controls">
-            <label><input type="checkbox" checked={layer.enabled} onChange={e => setLayer(name, "enabled", e.target.checked)} /> Uključen</label>
-            <label><input type="checkbox" checked={layer.solo} onChange={e => setLayer(name, "solo", e.target.checked)} /> Solo</label>
-          </div>
-          <div className="knob-grid">
-            <Knob label={`${title} glasnoća`} value={layer.volume}
-              defaultValue={initialAudioSettings.layers[name].volume} min={0} max={1} step={0.01}
-              format={v => `${Math.round(v * 100)}%`} onChange={v => setLayer(name, "volume", v)} />
-            <Knob label={`${title} panorama`} value={layer.pan}
-              defaultValue={initialAudioSettings.layers[name].pan} min={-1} max={1} step={0.01}
-              format={v => v === 0 ? "Center" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "L" : "R"}`}
-              onChange={v => setLayer(name, "pan", v)} />
-          </div>
-        </div>;
-      })}</div>
-    </section>
+    {audio.mode !== "modular" && <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
     <div className="synth-voice-grid">
     <div className="synth-envelope-stack">
     {audio.mode !== "modular" && <section className="card">

@@ -389,7 +389,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       const layerBus = keep(new Tone.Gain());
       const panner = keep(new Tone.Panner(settings.layers[layer].pan));
       layerBus.chain(panner, moleculeBus);
-      moleculeLayerBuses[layer] = layerBus;
+      moleculeLayerBuses[layer] = panner;
       moleculePanners.push({ panner, layer });
       for (const voice of voices) {
         const moleculeOscillator = keep(new Tone.OmniOscillator({

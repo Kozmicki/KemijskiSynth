@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { patchPorts, patchPresets, validatePatchCables } from "../audio/patchbay.js";
+import MixEngine from "./MixEngine.js";
 
 const modules = [
   ["VCO", ["vco.out", "vco.pitch"]],
   ["SUB", ["sub.out"]],
   ["NOISE", ["noise.out"]],
-  ["MOLECULE", ["molecule.out", "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"]],
+  ["MOLECULE", ["molecule.out"]],
   ["MIXER", ["mixer.in", "mixer.out"]],
   ["ADSR", ["env.in", "env.out", "env.cv", "env.gate", "env.attack", "env.decay", "env.sustain", "env.release"]],
   ["LFO", ["lfo.cv", "lfo.rate"]],
@@ -30,7 +31,7 @@ function cablePath(start, end) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
-export default function Patchbay({ audio, onAudio }) {
+export default function Patchbay({ audio, onAudio, spectrum, counts }) {
   const board = useRef(null);
   const portElements = useRef(new Map());
   const [positions, setPositions] = useState({});
@@ -103,6 +104,25 @@ export default function Patchbay({ audio, onAudio }) {
     setError("");
   }
 
+  function renderJack(id) {
+    const port = portById.get(id);
+    return <div className={`patch-port-row ${port.direction}`} key={id}>
+      {port.direction === "input" && <button className={`patch-jack ${port.type}`}
+        data-port={id} ref={element => element
+          ? portElements.current.set(id, element) : portElements.current.delete(id)}
+        aria-label={`${port.module} ${port.label} input`} title={`${port.label} · ${port.type.toUpperCase()}`}
+        onPointerUp={() => connect(dragging, id)}
+        onClick={() => connect(dragging, id)} />}
+      <span>{port.label}</span>
+      {port.direction === "output" && <button className={`patch-jack ${port.type}`}
+        data-port={id} ref={element => element
+          ? portElements.current.set(id, element) : portElements.current.delete(id)}
+        aria-label={`${port.module} ${port.label} output`} title={`${port.label} · ${port.type.toUpperCase()}`}
+        aria-pressed={dragging === id} onPointerDown={() => setDragging(id)}
+        onClick={() => setDragging(id)} />}
+    </div>;
+  }
+
   return <section className="card patchbay-card">
     <div className="card-heading">
       <div><p className="eyebrow">MODULARNI RACK · AUDIO / CV / GATE</p><h2>Patchbay</h2></div>
@@ -124,7 +144,7 @@ export default function Patchbay({ audio, onAudio }) {
         <button onClick={() => onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: [] } })}>Ukloni sve kabele</button>
       </div>
     </div>
-    <p className="hint">Povucite kabel s izlaznog jacka na kompatibilni ulaz. Možete koristiti VCO, molekulske slojeve ili oba izvora; Gate pokreće ADSR, a Pitch CV upravlja VCO-om. Kliknite kabel na popisu da ga uklonite.</p>
+    <p className="hint">Jackovi zvučnih slojeva nalaze se na Mix Engine modulima. Povucite kabel s izlaznog jacka na kompatibilni ulaz ili kliknite izlaz pa ulaz. Izvor može biti VCO, molekula ili oba; kliknite kabel na popisu da ga uklonite.</p>
     <div className="patchbay-scroll">
       <div className="patchbay-board" ref={board} onPointerMove={movePointer}>
         <svg className="patch-cables" aria-hidden="true">
@@ -139,27 +159,11 @@ export default function Patchbay({ audio, onAudio }) {
           {dragging && pointer && positions[dragging] && <path className="patch-cable-pending"
             d={cablePath(positions[dragging], pointer)} stroke={cableColors[portById.get(dragging).type]} />}
         </svg>
+        <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} renderJack={renderJack} />
         <div className="patch-module-grid">
           {modules.map(([name, ids]) => <section className={`patch-module patch-module-${name.toLowerCase()}`} key={name}>
             <h3>{name}</h3>
-            {ids.map(id => {
-              const port = portById.get(id);
-              return <div className={`patch-port-row ${port.direction}`} key={id}>
-                {port.direction === "input" && <button className={`patch-jack ${port.type}`}
-                  data-port={id} ref={element => element
-                    ? portElements.current.set(id, element) : portElements.current.delete(id)}
-                  aria-label={`${port.module} ${port.label} input`} title={`${port.label} · ${port.type.toUpperCase()}`}
-                  onPointerUp={() => connect(dragging, id)}
-                  onClick={() => connect(dragging, id)} />}
-                <span>{port.label}</span>
-                {port.direction === "output" && <button className={`patch-jack ${port.type}`}
-                  data-port={id} ref={element => element
-                    ? portElements.current.set(id, element) : portElements.current.delete(id)}
-                  aria-label={`${port.module} ${port.label} output`} title={`${port.label} · ${port.type.toUpperCase()}`}
-                  aria-pressed={dragging === id} onPointerDown={() => setDragging(id)}
-                  onClick={() => setDragging(id)} />}
-              </div>;
-            })}
+            {ids.map(renderJack)}
           </section>)}
         </div>
       </div>

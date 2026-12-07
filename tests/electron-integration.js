@@ -302,6 +302,28 @@ try {
     const moleculeWav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, moleculeModular);
     results.moleculeModularWav = { header: String.fromCharCode(...moleculeWav.slice(0, 4)),
       nonzero: moleculeWav.slice(44).some(value => value !== 0) };
+    results.moleculeLayerPanning = {};
+    for (const layer of ["atoms", "peaks", "background"]) {
+      const settings = structuredClone(initialAudioSettings);
+      settings.mode = "modular";
+      settings.bpm = 300;
+      settings.sequencer.length = 8;
+      settings.patchbay.source = "molecule";
+      settings.patchbay.cables = settings.patchbay.cables.filter(cable =>
+        !cable.from.startsWith("molecule.") || cable.from === `molecule.${layer}.out`);
+      results.moleculeLayerPanning[layer] = [];
+      for (const pan of [-1, 1]) {
+        settings.layers[layer].pan = pan;
+        const wav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, settings);
+        const samples = new DataView(wav.buffer, wav.byteOffset);
+        let left = 0, right = 0;
+        for (let offset = 44; offset < wav.length; offset += 4) {
+          left += Math.abs(samples.getInt16(offset, true));
+          right += Math.abs(samples.getInt16(offset + 2, true));
+        }
+        results.moleculeLayerPanning[layer].push({ left, right });
+      }
+    }
     const bothSource = structuredClone(modular);
     bothSource.patchbay.source = "both";
     const bothWav = await engine.exportWav({ C: 3, H: 6, O: 1 }, spectrum, bothSource);
@@ -377,6 +399,10 @@ try {
   assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
+  for (const [layer, [pannedLeft, pannedRight]] of Object.entries(results.moleculeLayerPanning)) {
+    assert.ok(pannedLeft.left > 0 && pannedLeft.right < pannedLeft.left * 0.01, `${layer} left`);
+    assert.ok(pannedRight.right > 0 && pannedRight.left < pannedRight.right * 0.01, `${layer} right`);
+  }
   for (const [connection, meanDifference] of Object.entries(results.effectCv)) {
     assert.ok(meanDifference > 1, `${connection}: ${meanDifference}`);
   }
@@ -423,6 +449,7 @@ try {
     });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.project] });
   }, { project: projectPath, wav: wavPath });
+  assert.equal(await page.getByLabel("Način sviranja").inputValue(), "melody");
   await page.keyboard.press("Control+s");
   await page.getByText("Projekt je spremljen.").waitFor();
   await page.keyboard.press("Control+n");
@@ -482,19 +509,22 @@ try {
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
   await page.getByLabel("Način sviranja").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  for (const [layer, label] of [["Atomski sloj", "MOLECULE Atoms out output"],
+    ["IR vrhovi", "MOLECULE IR peaks out output"],
+    ["Pozadinski IR", "MOLECULE IR background out output"]]) {
+    const card = page.locator(".patch-mix-engine .layer-card").filter({ has: page.getByRole("heading", { name: layer, exact: true }) });
+    assert.equal(await card.getByLabel(label, { exact: true }).count(), 1);
+    assert.equal(await card.getByLabel(`${layer} glasnoća`).count(), 1);
+    assert.equal(await card.getByLabel(`${layer} panorama`).count(), 1);
+  }
+  assert.equal(await page.getByLabel("Atomski sloj glasnoća").count(), 1);
   const patchbayBorderColors = await page.locator(".patch-module")
     .evaluateAll(modules => modules.map(module => getComputedStyle(module).borderTopColor));
   assert.ok(new Set(patchbayBorderColors).size >= 3, patchbayBorderColors.join(", "));
   const lfoJack = page.getByLabel("LFO CV out");
   const cutoffJack = page.getByLabel("VCF Cutoff CV input");
-  await lfoJack.scrollIntoViewIfNeeded();
-  await cutoffJack.scrollIntoViewIfNeeded();
-  const lfoBox = await lfoJack.boundingBox();
-  const cutoffBox = await cutoffJack.boundingBox();
-  await page.mouse.move(lfoBox.x + lfoBox.width / 2, lfoBox.y + lfoBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(cutoffBox.x + cutoffBox.width / 2, cutoffBox.y + cutoffBox.height / 2, { steps: 8 });
-  await page.mouse.up();
+  await lfoJack.click();
+  await cutoffJack.click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
   await page.getByLabel("Patch pattern").selectOption("molecule-filter");
   assert.equal(await page.getByLabel("Modularni izvor").inputValue(), "molecule");
@@ -503,6 +533,26 @@ try {
   await page.getByLabel("Patch pattern").selectOption("molecule-filter");
   await page.getByLabel("MOLECULE Atoms out output").waitFor();
   await page.getByLabel("MOLECULE IR peaks out output").waitFor();
+  await page.waitForFunction(() => {
+    const board = document.querySelector(".patchbay-board");
+    const bounds = board.getBoundingClientRect();
+    const starts = [...board.querySelectorAll(".patch-cables path")].map(path => {
+      const match = /^M ([\d.-]+) ([\d.-]+) C /.exec(path.getAttribute("d"));
+      return match && [Number(match[1]), Number(match[2])];
+    });
+    return ["atoms", "peaks", "background"].every(layer => {
+      const rect = board.querySelector(`[data-port="molecule.${layer}.out"]`).getBoundingClientRect();
+      const x = rect.left + rect.width / 2 - bounds.left;
+      const y = rect.top + rect.height / 2 - bounds.top;
+      return starts.some(start => start && Math.abs(start[0] - x) < 1 && Math.abs(start[1] - y) < 1);
+    });
+  });
+  const modularLayerVolume = page.getByLabel("Atomski sloj glasnoća");
+  await modularLayerVolume.focus();
+  await modularLayerVolume.press("ArrowRight");
+  assert.equal(await modularLayerVolume.inputValue(), "710");
+  await modularLayerVolume.dblclick();
+  assert.equal(await modularLayerVolume.inputValue(), "700");
   await page.getByRole("button", { name: "Ukloni kabel MOLECULE Atoms out do MIXER Audio in" }).click();
   const moleculeJack = page.getByLabel("MOLECULE Atoms out output");
   const mixerJack = page.getByLabel("MIXER Audio in input");
