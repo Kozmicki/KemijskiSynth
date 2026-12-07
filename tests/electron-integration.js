@@ -34,6 +34,9 @@ try {
     timeout: 60000,
   });
   const page = await app.firstWindow();
+  assert.equal(await page.title(), "Chem Beat Studio");
+  await page.getByText("CHEM BEAT / STUDIO", { exact: true }).waitFor();
+  await page.getByText("Chem Beat", { exact: true }).waitFor();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -449,7 +452,7 @@ try {
     });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.project] });
   }, { project: projectPath, wav: wavPath });
-  assert.equal(await page.getByLabel("Način sviranja").inputValue(), "melody");
+  await page.getByLabel("Način sviranja").selectOption("melody");
   await page.keyboard.press("Control+s");
   await page.getByText("Projekt je spremljen.").waitFor();
   await page.keyboard.press("Control+n");
@@ -518,6 +521,45 @@ try {
     assert.equal(await card.getByLabel(`${layer} panorama`).count(), 1);
   }
   assert.equal(await page.getByLabel("Atomski sloj glasnoća").count(), 1);
+  for (const [module, knob, port] of [
+    ["vco", "Octave", "vco.pitch"], ["sub", "Sub level", "sub.out"],
+    ["noise", "Noise mix", "noise.out"], ["lfo", "Rate", "lfo.cv"],
+    ["adsr", "Attack", "env.gate"], ["seq", "Tempo melodije i efekata", "seq.pitch"],
+    ["vcf", "Cutoff", "vcf.cutoff"], ["vca", "VCA level", "vca.level"],
+    ["eq", "Niski", "eq.low"], ["distortion", "Drive", "distortion.drive"],
+    ["chorus", "Rate", "chorus.rate"], ["phaser", "Rate", "phaser.rate"],
+    ["delay", "Feedback", "delay.feedback"], ["reverb", "Prostor", "reverb.room"],
+    ["gate", "Dubina", "gate.depth"], ["output", "Master rack", "output.level"],
+  ]) {
+    const panel = page.locator(`.patch-module-${module}`);
+    assert.equal(await panel.getByLabel(knob, { exact: true }).count(), 1, `${module}: knob`);
+    assert.equal(await panel.locator(`[data-port="${port}"]`).count(), 1, `${module}: jack`);
+  }
+  const portIds = await page.evaluate(async () =>
+    (await import("/src/audio/patchbay.js")).patchPorts.map(port => port.id));
+  for (const id of portIds) {
+    assert.equal(await page.locator(`[data-port="${id}"]`).count(), 1, `${id}: unique jack`);
+  }
+  await page.waitForFunction(() => {
+    const board = document.querySelector(".patchbay-board");
+    const bounds = board.getBoundingClientRect();
+    const point = id => {
+      const rect = board.querySelector(`[data-port="${id}"]`).getBoundingClientRect();
+      return [rect.left + rect.width / 2 - bounds.left, rect.top + rect.height / 2 - bounds.top];
+    };
+    const paths = [...board.querySelectorAll(".patch-cables path")].map(path => {
+      const match = /^M ([\d.-]+) ([\d.-]+) C .*, ([\d.-]+) ([\d.-]+)$/.exec(path.getAttribute("d"));
+      return match && match.slice(1).map(Number);
+    });
+    const close = (a, b) => Math.abs(a - b) < 1;
+    return [["vco.out", "mixer.in"], ["env.out", "vcf.in"], ["vcf.out", "vca.in"]]
+      .every(([from, to]) => {
+        const [x1, y1] = point(from);
+        const [x2, y2] = point(to);
+        return paths.some(path => path && close(path[0], x1) && close(path[1], y1) &&
+          close(path[2], x2) && close(path[3], y2));
+      });
+  });
   const patchbayBorderColors = await page.locator(".patch-module")
     .evaluateAll(modules => modules.map(module => getComputedStyle(module).borderTopColor));
   assert.ok(new Set(patchbayBorderColors).size >= 3, patchbayBorderColors.join(", "));
@@ -575,12 +617,17 @@ try {
   await page.getByLabel("ADSR Attack CV input").click();
   await page.getByLabel("Sekvencer pattern").selectOption("arpeggio");
   assert.equal(await page.getByLabel("Duljina sekvencera").inputValue(), "8");
+  const rackOctave = page.locator(".patch-module-vco").getByLabel("Octave", { exact: true });
+  await rackOctave.focus();
+  await rackOctave.press("ArrowRight");
+  await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Spremi projekt" }).click();
   await page.getByText("Projekt je spremljen.").waitFor();
   const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(modularProject.audio.mode, "modular");
   assert.equal(modularProject.audio.patchbay.source, "molecule");
   assert.equal(modularProject.audio.sequencer.length, 8);
+  assert.equal(modularProject.audio.synth.vco.octave, 1);
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "vcf.cutoff"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
@@ -596,6 +643,7 @@ try {
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Otvori", exact: true }).click();
+  await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → delay feedback" }).waitFor();

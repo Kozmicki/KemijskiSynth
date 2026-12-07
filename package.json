@@ -2,7 +2,7 @@
   "name": "kemijski-synth",
   "version": "1.0.0",
   "description": "Desktop sonifikacija kemijskih elemenata i IR spektara",
-  "author": "Kemijski Synth",
+  "author": "Chem Beat Studio",
   "private": true,
   "type": "module",
   "main": "desktop/main.js",
@@ -31,7 +31,7 @@
   },
   "build": {
     "appId": "hr.kemijskisynth.desktop",
-    "productName": "Kemijski Synth",
+    "productName": "Chem Beat Studio",
     "asar": true,
     "files": [
       "dist/**/*",

@@ -9,8 +9,8 @@ const items = [
 
 export default function Sidebar({ page, onSelect }) {
   return <aside className="sidebar">
-    <div className="brand"><div className="brand-mark">K<span>·</span>S</div>
-      <div><strong>Kemijski</strong><small>SYNTHESIZER</small></div>
+    <div className="brand"><div className="brand-mark">C<span>·</span>B</div>
+      <div><strong>Chem Beat</strong><small>STUDIO</small></div>
     </div>
     <p className="nav-heading">RADNI PROSTOR</p>
     <nav>{items.map(([id, icon, title]) =>

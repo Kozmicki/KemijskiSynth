@@ -1,6 +1,6 @@
 export default function Header({ title, status, error, fullscreen, onNew, onOpen, onSave, onToggleFullscreen }) {
   return <header className="topbar">
-    <div><div className="eyebrow">KEMIJSKI SYNTH / STUDIO</div><h1>{title}</h1></div>
+    <div><div className="eyebrow">CHEM BEAT / STUDIO</div><h1>{title}</h1></div>
     <div className="header-actions">
       <button onClick={onNew}>Novi</button>
       <button onClick={onOpen}>Otvori</button>

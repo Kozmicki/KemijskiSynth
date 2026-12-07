@@ -1,4 +1,4 @@
-# Kemijski Synth
+# Chem Beat Studio
 
 Desktop aplikacija za sonifikaciju kemijskih elemenata, molekulskih formula i stvarnih IR spektara. Postojeće Python, web i Swift aplikacije sačuvane su odvojeno.
 
@@ -35,6 +35,8 @@ Način **Bass sekvencer** donosi 32 koraka s notom, accentom i slideom po koraku
 Način **Modularni rack** otvara patchbay s VCO, sub-oscilatorom, šumom, molekulskim izvorom, LFO-om, sekvencerom, mixerom, ADSR envelopeom, VCF-om, VCA-om i izlazom. Svaki modul ima fizički stilizirane potenciometre za relevantne parametre: VCO valni oblik, oktavu, semitone, fine ugađanje, širinu pulsa i razinu; VCF cutoff, rezonanciju, vrstu i nagib; VCA izlaznu razinu; LFO valni oblik, odredište, rate i depth; ADSR attack, decay, sustain i release. Glasnoća i panorama slojeva, EQ, distortion, chorus, phaser, delay, reverb, gate, master i tempo također imaju potenciometre. Dvoklik vraća svaki potenciometar na tvorničku vrijednost. Promjene se primjenjuju uživo, a ugađanje i razine spremaju se u projekt. Povlačite kabele između audio, CV i gate jackova ili odaberite jedan od 18 kabelskih patch preseta. Molekulski modul ima zasebne izlaze za atome, IR vrhove i IR pozadinu te dodatni izlaz njihova zbroja; svaki sloj može se zasebno spojiti i obraditi. Izvor se može postaviti na VCO, molekule ili oba istodobno; molekulski zvuk prolazi kroz isti envelope, filter, VCA i efekte kao modularni synth. Sekvencer nudi 16 gotovih ritamskih obrazaca duljine 8, 16, 24 ili 32 koraka, uz ručno uređivanje nota, pauza, accentova i slideova. Patchiranje, izvor i sekvencer spremaju se u projekt. Prekinut audio put ili Gate veza prijavljuju se prije reprodukcije i izvoza; VCO način rada zahtijeva i Pitch CV. Ovo je modularno softversko usmjeravanje i DSP obrada, ne fizičko modeliranje analognog Eurorack sklopa. Kemijski i IR načini ostaju dostupni odabirom drugog načina sviranja.
 
 U modularnom načinu Mix Engine nalazi se unutar patchbaya: izlazni jack svakog sloja nalazi se na njegovoj kartici, uz glasnoću i panoramu. Izlaz `MOLECULE All layers out` zasebno daje zbroj slojeva. Svaki zasebni izlaz prolazi kroz glasnoću i panoramu svojeg sloja. Za spajanje povucite kabel ili kliknite izlaz pa ulaz.
+
+U modularnom racku jackovi i postojeći potenciometri smješteni su zajedno na VCO, SUB, NOISE, ADSR, LFO, sekvenceru, filteru, VCA-u, EQ-u, efektima i izlazu. Preimenovanje aplikacije ne mijenja format starih projekata ni lokaciju korisničkih podataka.
 
 Prečaci su **Ctrl/Cmd+S** za spremanje, **Ctrl/Cmd+O** za otvaranje, **Ctrl/Cmd+N** za novi projekt i **Ctrl/Cmd+F** za uključivanje/isključivanje cijelog zaslona. Puni zaslon može se uključiti i gumbom u gornjoj traci; u modularnom načinu VCF se oblikuje patchiranjem ADSR CV izlaza.
 

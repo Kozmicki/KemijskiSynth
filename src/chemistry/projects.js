@@ -73,7 +73,7 @@ export function validateProject(project) {
   if (!project || typeof project !== "object" || project.version !== 1 ||
       typeof project.formula !== "string" || project.formula.length > 2000 ||
       !(project.spectrumId === null || typeof project.spectrumId === "string")) {
-    throw new Error("Datoteka nije valjan Kemijski Synth projekt verzije 1.");
+    throw new Error("Datoteka nije valjan Chem Beat Studio projekt verzije 1.");
   }
   if (project.formula.trim()) parseFormula(project.formula);
   if (project.spectrumId !== null &&

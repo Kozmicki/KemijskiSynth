@@ -156,8 +156,8 @@ function registerHandlers() {
     const serialized = JSON.stringify(project, null, 2);
     if (!serialized || Buffer.byteLength(serialized) > 1024 * 1024) throw new Error("Projekt je prevelik.");
     const selected = await dialog.showSaveDialog(window, {
-      title: "Spremi projekt", defaultPath: "kemijski-synth.json",
-      filters: [{ name: "Kemijski Synth projekt", extensions: ["json"] }],
+      title: "Spremi projekt", defaultPath: "chem-beat-studio.json",
+      filters: [{ name: "Chem Beat Studio projekt", extensions: ["json"] }],
     });
     if (selected.canceled || !selected.filePath) return false;
     await fs.writeFile(selected.filePath, serialized, "utf8");
@@ -166,7 +166,7 @@ function registerHandlers() {
   register("project:open", async () => {
     const selected = await dialog.showOpenDialog(window, {
       title: "Otvori projekt", properties: ["openFile"],
-      filters: [{ name: "Kemijski Synth projekt", extensions: ["json"] }],
+      filters: [{ name: "Chem Beat Studio projekt", extensions: ["json"] }],
     });
     if (selected.canceled) return null;
     const stat = await fs.stat(selected.filePaths[0]);
@@ -180,7 +180,7 @@ function registerHandlers() {
       throw new Error("Nevaljan WAV zapis.");
     }
     const selected = await dialog.showSaveDialog(window, {
-      title: "Izvezi zvuk", defaultPath: "kemijski-synth.wav",
+      title: "Izvezi zvuk", defaultPath: "chem-beat-studio.wav",
       filters: [{ name: "WAV audio", extensions: ["wav"] }],
     });
     if (selected.canceled || !selected.filePath) return false;
@@ -216,7 +216,7 @@ app.whenReady().then(() => {
   const createWindow = () => {
     window = new BrowserWindow({
       width: 1440, height: 920, minWidth: 850, minHeight: 650,
-      title: "Kemijski Synth", backgroundColor: "#0d1018",
+      title: "Chem Beat Studio", backgroundColor: "#0d1018",
       webPreferences: {
         preload: path.join(here, "preload.js"), contextIsolation: true,
         nodeIntegration: false, sandbox: true,

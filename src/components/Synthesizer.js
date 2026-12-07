@@ -72,31 +72,13 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           rate: mother ? 0.25 : 0.5, depth: mother ? 0.15 : 0, target: "filter" } },
       eq: { ...audio.eq, low: mother ? 1 : 2, mid: 0, high: -1 } });
   };
-  return <>
-    <section className="card">
-      <div className="card-heading"><div><p className="eyebrow">NAČIN SVIRANJA</p><h2>Izvor zvuka</h2></div>
-        <select aria-label="Način sviranja" value={audio.mode} onChange={e => set("mode", e.target.value)}>
-          <option value="spectrum">Vjerno spektru · istodobno</option>
-          <option value="melody">Melodija · ponavljanje</option>
-          <option value="sequencer">Bass sekvencer · 32 koraka</option>
-          <option value="modular">Modularni rack · Eurorack-style</option>
-        </select></div>
-      <p className="hint">{audio.mode === "modular"
-        ? "Modularni synth svira VCO, molekulske slojeve ili oba izvora kroz patchirane module."
-        : audio.mode === "sequencer"
-        ? "Samostalni monofoni sekvencer svira odabrane korake; drugi uključeni slojevi mogu svirati istodobno."
-        : "Melodija koristi IR vrhove ako su uključeni, dostupni i čujni prema Solo postavkama; inače svira atome. Tonovi se preslikavaju u C-mol ljestvicu. Drugi uključeni slojevi sviraju istodobno."}</p>
-      <div className="melody-note" role="status">{currentNote
-        ? currentNote.kind === "step"
-          ? `Korak ${(currentNote.step ?? 0) + 1} · ${currentNote.note}${currentNote.accent ? " · Accent" : ""}${currentNote.slide ? " · Slide" : ""}`
-          : currentNote.kind === "atom"
-          ? `Svira ${currentNote.symbol} · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
-          : `Svira IR vrh ${currentNote.wavenumber.toFixed(1)} cm⁻¹ · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
-        : "Trenutačni ton: —"}</div>
-      {audio.mode === "melody" && <p className="hint">Za promjenu izvora melodije zaustavite reprodukciju i ponovno pritisnite Play. IR vrh nije moguće pouzdano pripisati pojedinom atomu.</p>}
-    </section>
-    {audio.mode === "modular" && <Patchbay audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
-    {(audio.mode === "sequencer" || audio.mode === "modular") && <section className="card">
+  const jacks = (renderJack, ids) => renderJack && <div className="rack-jacks">{ids.map(renderJack)}</div>;
+  const tempo = <div className="tempo-control">
+    <Knob label="Tempo melodije i efekata" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
+      min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
+  </div>;
+  const controls = renderJack => <>
+    {(audio.mode === "sequencer" || audio.mode === "modular") && <section className={`card${renderJack ? " patch-module patch-module-seq" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">MONOFONI STEP SEQUENCER</p><h2>32 koraka</h2></div>
         <div className="sequence-selectors">
           <select aria-label="Sekvencer pattern" value={selectedPattern}
@@ -140,6 +122,8 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <button onClick={() => setBassPreset(false)}>TB-303-inspired preset</button>
         <button onClick={() => setBassPreset(true)}>Mother-32-inspired preset</button>
       </div>
+      {renderJack && tempo}
+      {jacks(renderJack, ["seq.pitch", "seq.gate"])}
     </section>}
     {audio.mode !== "modular" && <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
     <div className="synth-voice-grid">
@@ -168,7 +152,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       </div>
       <p className="hint">VCF omotnica oblikuje cutoff po svakom tonu. Uključi filter da bi se čula modulacija.</p>
     </section>}
-    <section className="card">
+    <section className={`card${renderJack ? " patch-module patch-module-adsr" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">OMOTNICA POJAČALA</p><h2>ADSR</h2></div>
         <span className="pill">Attack · Decay · Sustain · Release</span></div>
       <div className="knob-grid">
@@ -182,13 +166,14 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           logarithmic digits={2} onChange={v => set("release", v)} />
       </div>
       <p className="hint">Omotnica se aktivira pri pokretanju sloja. STOP i pauza brzo gase sve glasove; release se koristi pri WAV izvozu.</p>
+      {jacks(renderJack, ["env.in", "env.out", "env.cv", "env.gate", "env.attack", "env.decay", "env.sustain", "env.release"])}
     </section>
     </div>
     <section className="card">
       <div className="card-heading"><div><p className="eyebrow">OSCILATOR I MODULACIJA</p><h2>VCO · LFO</h2></div>
         <span className="pill">Kontrole uživo</span></div>
       <div className="module-control-grid">
-        <section className="module-control-panel">
+        <section className={`module-control-panel${renderJack ? " patch-module patch-module-vco" : ""}`}>
           <div className="module-control-heading"><h3>VCO</h3>
             <label>Valni oblik
               <select aria-label="Valni oblik" value={audio.waveform} onChange={e => set("waveform", e.target.value)}>
@@ -211,8 +196,20 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <Knob label="Portamento" value={audio.synth.portamento} defaultValue={initialAudioSettings.synth.portamento}
               min={0} max={0.5} step={0.01} format={v => v === 0 ? "Off" : `${v.toFixed(2)} s`}
               onChange={v => setSynth("portamento", v)} />
+          </div>
+          {jacks(renderJack, ["vco.out", "vco.pitch"])}
+        </section>
+        <section className={`module-control-panel${renderJack ? " patch-module patch-module-sub" : ""}`}>
+          <div className="module-control-heading"><h3>SUB</h3></div>
+          <div className="knob-grid">
             <Knob label="Sub level" value={audio.synth.subLevel} defaultValue={initialAudioSettings.synth.subLevel} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("subLevel", v)} />
+          </div>
+          {jacks(renderJack, ["sub.out"])}
+        </section>
+        <section className={`module-control-panel${renderJack ? " patch-module patch-module-noise" : ""}`}>
+          <div className="module-control-heading"><h3>NOISE</h3></div>
+          <div className="knob-grid">
             <Knob label="Noise mix" value={audio.synth.noiseLevel} defaultValue={initialAudioSettings.synth.noiseLevel} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("noiseLevel", v)} />
           </div>
@@ -221,8 +218,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
               <option value="white">White</option><option value="pink">Pink</option><option value="brown">Brown</option>
             </select>
           </label>
+          {jacks(renderJack, ["noise.out"])}
         </section>
-        <section className="module-control-panel">
+        <section className={`module-control-panel${renderJack ? " patch-module patch-module-lfo" : ""}`}>
           <div className="module-control-heading"><h3>LFO</h3>
             <label className="toggle-title"><input type="checkbox" checked={audio.synth.lfo.enabled}
               onChange={event => setLfo("enabled", event.target.checked)} /> Uključen</label>
@@ -244,6 +242,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <Knob label="Depth" value={audio.synth.lfo.depth} defaultValue={initialAudioSettings.synth.lfo.depth} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setLfo("depth", v)} />
           </div>
+          {jacks(renderJack, ["lfo.cv", "lfo.rate"])}
         </section>
       </div>
       <p className="hint">Dvoklik na bilo koji potenciometar vraća ga na tvorničku vrijednost.</p>
@@ -279,7 +278,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <p className="hint">Omotnica, accent i slide pokreću se sa svakim tonom melodije; uključite filter. Acid preset postavlja rezonantni low-pass, pilu i distortion.</p>
       </div>
       <div className="fx-grid">
-        <div className="fx-card">
+        <div className={`fx-card${renderJack ? " patch-module patch-module-vcf" : ""}`}>
           <label className="toggle-title"><input type="checkbox" checked={audio.filter.enabled} onChange={e => setFilter("enabled", e.target.checked)} /> Filter</label>
           <select aria-label="Vrsta filtera" value={audio.filter.type} onChange={e => setFilter("type", e.target.value)}>
             <option value="lowpass">Low-pass</option><option value="highpass">High-pass</option>
@@ -299,16 +298,18 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <option value={-48}>48 dB/oct</option>
           </select></label>
           <p className="hint">Digitalni kaskadni filter; 24 dB/oct približava ladder odziv, nije analogna replika.</p>
+          {jacks(renderJack, ["vcf.in", "vcf.out", "vcf.cutoff", "vcf.resonance"])}
         </div>
-        <div className="fx-card">
+        <div className={`fx-card${renderJack ? " patch-module patch-module-vca" : ""}`}>
           <strong>VCA · razina izlaza</strong>
           <div className="knob-grid">
             <Knob label="VCA level" value={audio.synth.vca.level} defaultValue={initialAudioSettings.synth.vca.level} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setVca("level", v)} />
           </div>
           <p className="hint">ADSR i LFO CV ulaze poveži na VCA jackove u modularnom patchbayu.</p>
+          {jacks(renderJack, ["vca.in", "vca.out", "vca.level"])}
         </div>
-        <div className="fx-card">
+        <div className={`fx-card${renderJack ? " patch-module patch-module-eq" : ""}`}>
           <strong>Tro-pojasni EQ</strong>
           <div className="knob-grid">
             <Knob label="Niski" value={audio.eq.low} defaultValue={initialAudioSettings.eq.low}
@@ -322,11 +323,18 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <Knob label="Visoki prijelaz" value={audio.eq.highFrequency} defaultValue={initialAudioSettings.eq.highFrequency}
               min={1000} max={12000} step={50} unit=" Hz" logarithmic digits={0} onChange={v => setEq("highFrequency", v)} />
           </div>
+          {jacks(renderJack, ["eq.low", "eq.mid", "eq.high", "eq.lowFrequency", "eq.highFrequency"])}
         </div>
         {["distortion", "chorus", "phaser", "delay", "reverb", "gate"].map(name => {
           const fx = audio.fx[name];
           const labels = { distortion: "Distortion", chorus: "Chorus", phaser: "Phaser", delay: "Delay", reverb: "Reverb", gate: "Trance gate" };
-          return <div className="fx-card" key={name}>
+          const ports = {
+            distortion: ["distortion.drive", "distortion.mix"],
+            chorus: ["chorus.rate", "chorus.mix"], phaser: ["phaser.rate", "phaser.mix"],
+            delay: ["delay.time", "delay.feedback", "delay.mix"],
+            reverb: ["reverb.room", "reverb.mix"], gate: ["gate.depth"],
+          };
+          return <div className={`fx-card${renderJack ? ` patch-module patch-module-${name}` : ""}`} key={name}>
             <label className="toggle-title"><input type="checkbox" checked={fx.enabled} onChange={e => setFx(name, "enabled", e.target.checked)} /> {labels[name]}</label>
             {name === "distortion" && <div className="knob-grid">
               <Knob label="Drive" value={fx.amount} defaultValue={initialAudioSettings.fx.distortion.amount}
@@ -377,15 +385,50 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
               <label>Ritam <select value={fx.division} onChange={e => setFx(name, "division", Number(e.target.value))}>
                 <option value={1}>1/4</option><option value={2}>1/8</option><option value={4}>1/16</option></select></label>
             </>}
+            {jacks(renderJack, ports[name])}
           </div>;
         })}
+        {renderJack && <div className="fx-card patch-module patch-module-output">
+          <strong>OUTPUT · master</strong>
+          <div className="knob-grid">
+            <Knob label="Master rack" value={audio.master} defaultValue={initialAudioSettings.master}
+              min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+              onChange={v => onAudio({ ...audio, master: v })} />
+          </div>
+          {jacks(renderJack, ["output.in", "output.level"])}
+        </div>}
       </div>
-      <div className="tempo-control">
-        <Knob label="Tempo melodije i efekata" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
-          min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
-      </div>
+      {!renderJack && tempo}
       <p className="hint">0 BPM zaustavlja korake melodije; povećajte BPM za nastavak.</p>
       <p className="hint">Promjene djeluju uživo i uključene su u WAV izvoz. Gate je ritmička modulacija glasnoće.</p>
     </section>
+  </>;
+
+  return <>
+    <section className="card">
+      <div className="card-heading"><div><p className="eyebrow">NAČIN SVIRANJA</p><h2>Izvor zvuka</h2></div>
+        <select aria-label="Način sviranja" value={audio.mode} onChange={e => set("mode", e.target.value)}>
+          <option value="spectrum">Vjerno spektru · istodobno</option>
+          <option value="melody">Melodija · ponavljanje</option>
+          <option value="sequencer">Bass sekvencer · 32 koraka</option>
+          <option value="modular">Modularni rack · Eurorack-style</option>
+        </select></div>
+      <p className="hint">{audio.mode === "modular"
+        ? "Modularni synth svira VCO, molekulske slojeve ili oba izvora kroz patchirane module."
+        : audio.mode === "sequencer"
+        ? "Samostalni monofoni sekvencer svira odabrane korake; drugi uključeni slojevi mogu svirati istodobno."
+        : "Melodija koristi IR vrhove ako su uključeni, dostupni i čujni prema Solo postavkama; inače svira atome. Tonovi se preslikavaju u C-mol ljestvicu. Drugi uključeni slojevi sviraju istodobno."}</p>
+      <div className="melody-note" role="status">{currentNote
+        ? currentNote.kind === "step"
+          ? `Korak ${(currentNote.step ?? 0) + 1} · ${currentNote.note}${currentNote.accent ? " · Accent" : ""}${currentNote.slide ? " · Slide" : ""}`
+          : currentNote.kind === "atom"
+          ? `Svira ${currentNote.symbol} · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
+          : `Svira IR vrh ${currentNote.wavenumber.toFixed(1)} cm⁻¹ · ${currentNote.note} · ${currentNote.frequency.toFixed(1)} Hz`
+        : "Trenutačni ton: —"}</div>
+      {audio.mode === "melody" && <p className="hint">Za promjenu izvora melodije zaustavite reprodukciju i ponovno pritisnite Play. IR vrh nije moguće pouzdano pripisati pojedinom atomu.</p>}
+    </section>
+    {audio.mode === "modular"
+      ? <Patchbay audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} renderControls={controls} />
+      : controls(null)}
   </>;
 }

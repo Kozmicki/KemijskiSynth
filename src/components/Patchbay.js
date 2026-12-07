@@ -3,24 +3,8 @@ import { patchPorts, patchPresets, validatePatchCables } from "../audio/patchbay
 import MixEngine from "./MixEngine.js";
 
 const modules = [
-  ["VCO", ["vco.out", "vco.pitch"]],
-  ["SUB", ["sub.out"]],
-  ["NOISE", ["noise.out"]],
   ["MOLECULE", ["molecule.out"]],
   ["MIXER", ["mixer.in", "mixer.out"]],
-  ["ADSR", ["env.in", "env.out", "env.cv", "env.gate", "env.attack", "env.decay", "env.sustain", "env.release"]],
-  ["LFO", ["lfo.cv", "lfo.rate"]],
-  ["SEQ", ["seq.pitch", "seq.gate"]],
-  ["VCF", ["vcf.in", "vcf.out", "vcf.cutoff", "vcf.resonance"]],
-  ["VCA", ["vca.in", "vca.out", "vca.level"]],
-  ["EQ", ["eq.low", "eq.mid", "eq.high", "eq.lowFrequency", "eq.highFrequency"]],
-  ["DISTORTION", ["distortion.drive", "distortion.mix"]],
-  ["CHORUS", ["chorus.rate", "chorus.mix"]],
-  ["PHASER", ["phaser.rate", "phaser.mix"]],
-  ["DELAY", ["delay.time", "delay.feedback", "delay.mix"]],
-  ["REVERB", ["reverb.room", "reverb.mix"]],
-  ["GATE", ["gate.depth"]],
-  ["OUTPUT", ["output.in", "output.level"]],
 ];
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));
@@ -31,7 +15,7 @@ function cablePath(start, end) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
-export default function Patchbay({ audio, onAudio, spectrum, counts }) {
+export default function Patchbay({ audio, onAudio, spectrum, counts, renderControls }) {
   const board = useRef(null);
   const portElements = useRef(new Map());
   const [positions, setPositions] = useState({});
@@ -58,7 +42,10 @@ export default function Patchbay({ audio, onAudio, spectrum, counts }) {
   useLayoutEffect(() => {
     measurePorts();
     const observer = new ResizeObserver(measurePorts);
-    if (board.current) observer.observe(board.current);
+    if (board.current) {
+      observer.observe(board.current);
+      board.current.querySelectorAll(".patch-module, .layer-card").forEach(element => observer.observe(element));
+    }
     window.addEventListener("resize", measurePorts);
     return () => {
       observer.disconnect();
@@ -144,10 +131,11 @@ export default function Patchbay({ audio, onAudio, spectrum, counts }) {
         <button onClick={() => onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: [] } })}>Ukloni sve kabele</button>
       </div>
     </div>
-    <p className="hint">Jackovi zvučnih slojeva nalaze se na Mix Engine modulima. Povucite kabel s izlaznog jacka na kompatibilni ulaz ili kliknite izlaz pa ulaz. Izvor može biti VCO, molekula ili oba; kliknite kabel na popisu da ga uklonite.</p>
+    <p className="hint">Jackovi i kontrole nalaze se na pripadajućim modulima. Povucite kabel s izlaznog jacka na kompatibilni ulaz ili kliknite izlaz pa ulaz. Izvor može biti VCO, molekula ili oba; kliknite kabel na popisu da ga uklonite.</p>
     <div className="patchbay-scroll">
       <div className="patchbay-board" ref={board} onPointerMove={movePointer}>
-        <svg className="patch-cables" aria-hidden="true">
+        {[false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
+          aria-hidden="true" key={String(overlay)}>
           {cables.map((cable, index) => {
             const start = positions[cable.from];
             const end = positions[cable.to];
@@ -158,7 +146,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts }) {
           })}
           {dragging && pointer && positions[dragging] && <path className="patch-cable-pending"
             d={cablePath(positions[dragging], pointer)} stroke={cableColors[portById.get(dragging).type]} />}
-        </svg>
+        </svg>)}
         <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} renderJack={renderJack} />
         <div className="patch-module-grid">
           {modules.map(([name, ids]) => <section className={`patch-module patch-module-${name.toLowerCase()}`} key={name}>
@@ -166,6 +154,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts }) {
             {ids.map(renderJack)}
           </section>)}
         </div>
+        <div className="patch-rack-controls">{renderControls(renderJack)}</div>
       </div>
     </div>
     <div className="patch-cable-list" aria-label="Povezani kabeli">

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
@@ -9,11 +9,15 @@ const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-package-"
 let app;
 try {
   app = await _electron.launch({
-    executablePath: path.resolve("release/mac/Kemijski Synth.app/Contents/MacOS/Kemijski Synth"),
+    executablePath: path.resolve("release/mac/Chem Beat Studio.app/Contents/MacOS/Chem Beat Studio"),
     args: [`--user-data-dir=${temporary}`],
     timeout: 60000,
   });
   const page = await app.firstWindow();
+  assert.equal(await page.title(), "Chem Beat Studio");
+  assert.equal(await app.evaluate(({ app }) => app.getName()), "kemijski-synth");
+  assert.equal(await realpath(await app.evaluate(({ app }) => app.getPath("userData"))),
+    await realpath(temporary));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
