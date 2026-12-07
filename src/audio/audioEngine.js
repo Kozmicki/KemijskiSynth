@@ -433,6 +433,32 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }
   if (hasPatchCable(cables, "env.cv", "vca.level")) envelopeCv.connect(vca.gain);
 
+  const effectCvGains = [];
+  const connectEffectCv = (sourceId, source, targetId, target, amount) => {
+    if (!hasPatchCable(cables, sourceId, targetId)) return;
+    const gain = keep(new Tone.Gain());
+    source.chain(gain, target);
+    effectCvGains.push({ sourceId, targetId, gain, amount });
+  };
+  for (const band of ["low", "mid", "high"]) {
+    const targetId = `eq.${band}`;
+    connectEffectCv("lfo.cv", lfo, targetId, eq[band], 0.45);
+    connectEffectCv("env.cv", envelopeCv, targetId, eq[band], 0.45);
+  }
+  for (const [targetId, target] of [["vcf.resonance", filter.Q], ["output.level", master.gain]]) {
+    connectEffectCv("lfo.cv", lfo, targetId, target, 0.45);
+    connectEffectCv("env.cv", envelopeCv, targetId, target, 0.45);
+  }
+  let modulatedDistortion = null;
+  if (cables.some(cable => cable.to === "distortion.drive")) {
+    const drive = keep(new Tone.Gain(1));
+    modulatedDistortion = keep(new Tone.Distortion({ distortion: settings.fx.distortion.amount, wet: 1 }));
+    distortion.effectSend.disconnect();
+    distortion.effectSend.chain(drive, modulatedDistortion, distortion.effectReturn);
+    connectEffectCv("lfo.cv", lfo, "distortion.drive", drive.gain, 0.45);
+    connectEffectCv("env.cv", envelopeCv, "distortion.drive", drive.gain, 0.45);
+  }
+
   const ports = {
     "vco.out": oscillatorGain, "sub.out": subGain, "noise.out": noiseGain, "molecule.out": moleculeBus,
     "molecule.atoms.out": moleculeLayerBuses.atoms,
@@ -460,7 +486,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, phaser, delay, reverb, gate,
     oscillator, oscillatorGain, subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners,
     plan,
-    lfo, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain,
+    lfo, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain, effectCvGains, modulatedDistortion,
     currentNoteFrequency: sequence.notes[0].frequency, settings, sequence, transport: null,
   };
   const transport = Tone.getTransport();
@@ -543,6 +569,13 @@ function applyModularSettings(graph, settings) {
   graph.eq.lowFrequency.value = settings.eq.lowFrequency;
   graph.eq.highFrequency.value = settings.eq.highFrequency;
   graph.distortion.distortion = settings.fx.distortion.amount;
+  if (graph.modulatedDistortion) graph.modulatedDistortion.distortion = settings.fx.distortion.amount;
+  for (const { sourceId, targetId, gain, amount } of graph.effectCvGains) {
+    const base = targetId.startsWith("eq.") ? 10 ** (settings.eq[targetId.slice(3)] / 20)
+      : targetId === "vcf.resonance" ? settings.filter.q
+      : targetId === "output.level" ? (settings.muted ? 0 : settings.master * 0.65) : 1;
+    gain.gain.value = amount * base * (sourceId === "lfo.cv" ? settings.synth.lfo.depth : 1);
+  }
   graph.distortion.wet.value = settings.fx.distortion.enabled ? settings.fx.distortion.mix : 0;
   graph.chorus.frequency.value = settings.fx.chorus.rate;
   graph.chorus.depth = settings.fx.chorus.depth;

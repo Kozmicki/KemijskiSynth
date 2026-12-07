@@ -36,6 +36,8 @@ Način **Modularni rack** otvara patchbay s VCO, sub-oscilatorom, šumom, moleku
 
 Prečaci su **Ctrl/Cmd+S** za spremanje, **Ctrl/Cmd+O** za otvaranje, **Ctrl/Cmd+N** za novi projekt i **Ctrl/Cmd+F** za uključivanje/isključivanje cijelog zaslona. Puni zaslon može se uključiti i gumbom u gornjoj traci; u modularnom načinu VCF se oblikuje patchiranjem ADSR CV izlaza.
 
+U modularnom patchbayu LFO i ADSR CV mogu se spojiti na cutoff i rezonanciju filtera, VCA, master i tri EQ pojasa, kao i na ulazni drive distorzije; LFO se može spojiti i na VCO pitch. Modulacija ima fiksnu jačinu po odredištu, bez zasebne kontrole po kabelu, a LFO depth utječe na LFO modulaciju. Drive CV mijenja razinu signala prije distorzije, ne sam parametar njezine krivulje; distorzija mora biti uključena. Ostali potenciometri još nemaju CV ulaze. Spajanje i odspajanje kabela tijekom reprodukcije zaustavlja zvuk: ponovno pritisnite Play.
+
 React komponente koriste `.js` datoteke s JSX sintaksom koju obrađuje Vite; ne postoje `.jsx` datoteke u izvornom kodu.
 
 ## Podaci i ograničenja

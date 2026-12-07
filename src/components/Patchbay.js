@@ -10,9 +10,11 @@ const modules = [
   ["ADSR", ["env.in", "env.out", "env.cv", "env.gate"]],
   ["LFO", ["lfo.cv"]],
   ["SEQ", ["seq.pitch", "seq.gate"]],
-  ["VCF", ["vcf.in", "vcf.out", "vcf.cutoff"]],
+  ["VCF", ["vcf.in", "vcf.out", "vcf.cutoff", "vcf.resonance"]],
   ["VCA", ["vca.in", "vca.out", "vca.level"]],
-  ["OUTPUT", ["output.in"]],
+  ["EQ", ["eq.low", "eq.mid", "eq.high"]],
+  ["DISTORTION", ["distortion.drive"]],
+  ["OUTPUT", ["output.in", "output.level"]],
 ];
 
 const portById = new Map(patchPorts.map(port => [port.id, port]));

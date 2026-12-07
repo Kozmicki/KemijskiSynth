@@ -160,6 +160,70 @@ try {
     const modularWav = await engine.exportWav({}, null, modular);
     results.modularWav = { header: String.fromCharCode(...modularWav.slice(0, 4)),
       nonzero: modularWav.slice(44).some(value => value !== 0) };
+    const cvBase = structuredClone(initialAudioSettings);
+    cvBase.mode = "modular";
+    cvBase.bpm = 300;
+    cvBase.sequencer.length = 8;
+    cvBase.waveform = "sawtooth";
+    cvBase.synth.lfo.enabled = true;
+    cvBase.synth.lfo.rate = 3;
+    cvBase.synth.lfo.depth = 0.8;
+    cvBase.fx.distortion = { enabled: true, amount: 0.5, mix: 1 };
+    const cvPlain = await engine.exportWav({}, null, cvBase);
+    const meanDifference = (left, right) => {
+      const before = new DataView(left.buffer, left.byteOffset);
+      const after = new DataView(right.buffer, right.byteOffset);
+      let total = 0;
+      for (let offset = 44; offset < right.length; offset += 2) {
+        total += Math.abs(before.getInt16(offset, true) - after.getInt16(offset, true));
+      }
+      return total / ((right.length - 44) / 2);
+    };
+    results.effectCv = {};
+    for (const from of ["lfo.cv", "env.cv"]) {
+      for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive"]) {
+        const patched = structuredClone(cvBase);
+        patched.patchbay.cables.push({ from, to });
+        const rendered = await engine.exportWav({}, null, patched);
+        results.effectCv[`${from}>${to}`] = meanDifference(cvPlain, rendered);
+      }
+    }
+    const inactiveCv = structuredClone(cvBase);
+    inactiveCv.synth.lfo.depth = 0;
+    const inactivePlain = await engine.exportWav({}, null, inactiveCv);
+    inactiveCv.patchbay.cables.push({ from: "lfo.cv", to: "eq.low" },
+      { from: "lfo.cv", to: "distortion.drive" });
+    const inactivePatched = await engine.exportWav({}, null, inactiveCv);
+    results.inactiveCvDifference = meanDifference(inactivePlain, inactivePatched);
+    const disabledDistortion = structuredClone(cvBase);
+    disabledDistortion.fx.distortion.enabled = false;
+    const disabledPlain = await engine.exportWav({}, null, disabledDistortion);
+    disabledDistortion.patchbay.cables.push({ from: "env.cv", to: "distortion.drive" });
+    const disabledPatched = await engine.exportWav({}, null, disabledDistortion);
+    results.disabledDistortionDifference = meanDifference(disabledPlain, disabledPatched);
+    const combinedCv = structuredClone(cvBase);
+    combinedCv.patchbay.cables.push({ from: "lfo.cv", to: "eq.mid" },
+      { from: "env.cv", to: "eq.mid" });
+    results.combinedCvDifference = meanDifference(cvPlain, await engine.exportWav({}, null, combinedCv));
+    const filterCv = structuredClone(cvBase);
+    filterCv.filter = { enabled: true, type: "lowpass", cutoff: 900, q: 8, slope: -24 };
+    const filterPlain = await engine.exportWav({}, null, filterCv);
+    results.additionalCv = {};
+    for (const from of ["lfo.cv", "env.cv"]) {
+      for (const [to, base, plain] of [
+        ["vcf.resonance", filterCv, filterPlain], ["output.level", cvBase, cvPlain],
+      ]) {
+        const patched = structuredClone(base);
+        patched.patchbay.cables.push({ from, to });
+        results.additionalCv[`${from}>${to}`] = meanDifference(plain, await engine.exportWav({}, null, patched));
+      }
+    }
+    const mutedMasterCv = structuredClone(cvBase);
+    mutedMasterCv.muted = true;
+    mutedMasterCv.patchbay.cables.push({ from: "lfo.cv", to: "output.level" },
+      { from: "env.cv", to: "output.level" });
+    results.mutedMasterCvSilent = !(await engine.exportWav({}, null, mutedMasterCv)).slice(44)
+      .some(value => value !== 0);
     const tunedModular = structuredClone(modular);
     tunedModular.synth.vco.octave = 1;
     const tunedWav = await engine.exportWav({}, null, tunedModular);
@@ -251,6 +315,16 @@ try {
   assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
+  for (const [connection, meanDifference] of Object.entries(results.effectCv)) {
+    assert.ok(meanDifference > 1, `${connection}: ${meanDifference}`);
+  }
+  assert.ok(results.inactiveCvDifference < 1, `Inactive CV: ${results.inactiveCvDifference}`);
+  assert.ok(results.disabledDistortionDifference < 1, `Disabled distortion: ${results.disabledDistortionDifference}`);
+  assert.ok(results.combinedCvDifference > 1, `Combined CV: ${results.combinedCvDifference}`);
+  for (const [connection, difference] of Object.entries(results.additionalCv)) {
+    assert.ok(difference > 1, `${connection}: ${difference}`);
+  }
+  assert.ok(results.mutedMasterCvSilent);
   assert.ok(results.vcoTuneChangesAudio);
   assert.ok(results.vcaLevelMutesOutput);
   assert.equal(results.moleculeModularWav.header, "RIFF");
@@ -366,6 +440,10 @@ try {
   await page.mouse.move(mixerBox.x + mixerBox.width / 2, mixerBox.y + mixerBox.height / 2, { steps: 8 });
   await page.mouse.up();
   await page.locator(".patch-cable-list button").filter({ hasText: "molecule atoms out → mixer in" }).waitFor();
+  await page.getByLabel("LFO CV out").click();
+  await page.getByLabel("EQ Low CV input").click();
+  await page.getByLabel("ADSR CV out output", { exact: true }).click();
+  await page.getByLabel("DISTORTION Drive CV input").click();
   await page.getByLabel("Sekvencer pattern").selectOption("arpeggio");
   assert.equal(await page.getByLabel("Duljina sekvencera").inputValue(), "8");
   await page.getByRole("button", { name: "Spremi projekt" }).click();
@@ -380,6 +458,13 @@ try {
     cable.from === "molecule.atoms.out" && cable.to === "mixer.in"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "molecule.peaks.out" && cable.to === "mixer.in"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "lfo.cv" && cable.to === "eq.low"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "env.cv" && cable.to === "distortion.drive"));
+  await page.getByRole("button", { name: "Otvori", exact: true }).click();
+  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
+  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {

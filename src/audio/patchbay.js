@@ -19,9 +19,15 @@ export const patchPorts = [
   { id: "vcf.in", module: "VCF", label: "Audio in", direction: "input", type: "audio" },
   { id: "vcf.out", module: "VCF", label: "Audio out", direction: "output", type: "audio" },
   { id: "vcf.cutoff", module: "VCF", label: "Cutoff CV", direction: "input", type: "cv" },
+  { id: "vcf.resonance", module: "VCF", label: "Resonance CV", direction: "input", type: "cv" },
   { id: "vca.in", module: "VCA", label: "Audio in", direction: "input", type: "audio" },
   { id: "vca.out", module: "VCA", label: "Audio out", direction: "output", type: "audio" },
   { id: "vca.level", module: "VCA", label: "Level CV", direction: "input", type: "cv" },
+  { id: "eq.low", module: "EQ", label: "Low CV", direction: "input", type: "cv" },
+  { id: "eq.mid", module: "EQ", label: "Mid CV", direction: "input", type: "cv" },
+  { id: "eq.high", module: "EQ", label: "High CV", direction: "input", type: "cv" },
+  { id: "distortion.drive", module: "DISTORTION", label: "Drive CV", direction: "input", type: "cv" },
+  { id: "output.level", module: "OUTPUT", label: "Master CV", direction: "input", type: "cv" },
   { id: "output.in", module: "OUTPUT", label: "Audio in", direction: "input", type: "audio" },
 ];
 
@@ -35,6 +41,9 @@ const allowedConnections = new Set([
   "lfo.cv>vco.pitch", "lfo.cv>vcf.cutoff",
   "lfo.cv>vca.level",
   "env.cv>vcf.cutoff", "env.cv>vca.level",
+  ...["lfo.cv", "env.cv"].flatMap(source =>
+    ["eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level"]
+      .map(target => `${source}>${target}`)),
 ]);
 const throughModules = {
   "mixer.in": "mixer.out",

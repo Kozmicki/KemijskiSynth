@@ -113,6 +113,17 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
 test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   const cables = validatePatchCables(structuredClone(initialPatchCables));
   assert.ok(hasModularAudioPath(cables));
+  for (const from of ["lfo.cv", "env.cv"]) {
+    for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level"]) {
+      assert.deepEqual(validatePatchCables([...cables, { from, to }]).at(-1), { from, to });
+    }
+  }
+  const cvCables = [...cables, { from: "lfo.cv", to: "eq.low" },
+    { from: "env.cv", to: "eq.low" }, { from: "env.cv", to: "distortion.drive" }];
+  const cvProject = { version: 1, formula: "H2O", spectrumId: null,
+    audio: { ...structuredClone(initialAudioSettings), mode: "modular",
+      patchbay: { source: "vco", cables: cvCables } } };
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(cvProject))).audio.patchbay.cables, cvCables);
   assert.throws(() => validatePatchCables([...cables, { from: "seq.gate", to: "vco.pitch" }]), /Nevaljana/);
   assert.throws(() => validatePatchCables([...cables, cables[0]]), /ponovljena/);
   assert.equal(hasModularAudioPath(cables.filter(cable => cable.to !== "vca.in")), false);
