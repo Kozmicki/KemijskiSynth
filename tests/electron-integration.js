@@ -46,6 +46,9 @@ try {
   for (const label of ["Studio", "Periodic table", "Molecules", "IR spectra", "Library", "Settings"]) {
     assert.ok(nativeMenu.includes(label), `File menu missing ${label}`);
   }
+  assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
+  await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  assert.ok(await page.locator(".patch-cable-list button").count() > 0);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -1056,6 +1059,7 @@ try {
   assert.deepEqual(errors, []);
   await page.getByRole("button", { name: /Settings/ }).click();
   await page.getByLabel("Master volume keyboard step").selectOption("0.1");
+  assert.equal(await page.getByLabel("Mode for new projects").inputValue(), "modular");
   await page.getByLabel("Mode for new projects").selectOption("modular");
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();

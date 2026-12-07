@@ -26,14 +26,19 @@ export default function App() {
   const [catalog, setCatalog] = useState([]);
   const [spectrumId, setSpectrumId] = useState(null);
   const [spectrum, setSpectrum] = useState(null);
-  const [audio, setAudio] = useState(() => structuredClone(initialAudioSettings));
+  const [audio, setAudio] = useState(() => {
+    const initial = structuredClone(initialAudioSettings);
+    initial.mode = "modular";
+    initial.patchbay.cables = randomPatchCables(initial.patchbay.source);
+    return initial;
+  });
   const [playback, setPlayback] = useState("stopped");
   const [fullscreen, setFullscreen] = useState(false);
   const [currentNote, setCurrentNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loadingSpectrum, setLoadingSpectrum] = useState(false);
   const [pythonPath, setPythonPath] = useState("");
-  const [preferences, setPreferences] = useState({ masterStep: 0.05, newProjectMode: "current" });
+  const [preferences, setPreferences] = useState({ masterStep: 0.05, newProjectMode: "modular" });
   const [status, setStatus] = useState("Select a molecule or elements and start playback.");
   const [error, setError] = useState("");
   const engine = useRef(null);

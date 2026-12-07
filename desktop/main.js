@@ -212,7 +212,7 @@ function registerHandlers() {
   register("settings:get", async () => {
     const settings = await readJson(settingsPath(), {});
     return { pythonPath: settings.pythonPath || "", masterStep: settings.masterStep ?? 0.05,
-      newProjectMode: settings.newProjectMode ?? "current" };
+      newProjectMode: settings.newProjectMode ?? "modular" };
   });
   register("settings:preferences", async preferences => {
     if (!preferences || ![0.01, 0.05, 0.1].includes(preferences.masterStep) ||
