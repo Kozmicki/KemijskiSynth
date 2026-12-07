@@ -224,6 +224,68 @@ try {
       { from: "env.cv", to: "output.level" });
     results.mutedMasterCvSilent = !(await engine.exportWav({}, null, mutedMasterCv)).slice(44)
       .some(value => value !== 0);
+    results.boundedCv = {};
+    results.inactiveBoundedCv = {};
+    for (const [effect, destinations] of [
+      ["eq", ["eq.lowFrequency", "eq.highFrequency"]],
+      ["distortion", ["distortion.mix"]],
+      ["chorus", ["chorus.rate", "chorus.mix"]],
+      ["phaser", ["phaser.rate", "phaser.mix"]],
+      ["delay", ["delay.time", "delay.feedback", "delay.mix"]],
+      ["reverb", ["reverb.room", "reverb.mix"]],
+      ["gate", ["gate.depth"]],
+    ]) {
+      const base = structuredClone(cvBase);
+      base.fx.distortion.enabled = effect === "distortion";
+      if (effect !== "eq") base.fx[effect].enabled = true;
+      if (effect !== "eq" && effect !== "gate") base.fx[effect].mix = 0.65;
+      base.fx.delay.time = 0.08;
+      base.fx.delay.feedback = 0.6;
+      base.fx.gate.depth = 0.5;
+      const baseline = await engine.exportWav({}, null, base);
+      const inactiveBase = structuredClone(base);
+      inactiveBase.synth.lfo.depth = 0;
+      const inactiveBaseline = await engine.exportWav({}, null, inactiveBase);
+      for (const to of destinations) {
+        for (const from of ["lfo.cv", "env.cv"]) {
+          const patched = structuredClone(base);
+          patched.patchbay.cables.push({ from, to });
+          results.boundedCv[`${from}>${to}`] =
+            meanDifference(baseline, await engine.exportWav({}, null, patched));
+        }
+        const inactive = structuredClone(inactiveBase);
+        inactive.patchbay.cables.push({ from: "lfo.cv", to });
+        results.inactiveBoundedCv[to] =
+          meanDifference(inactiveBaseline, await engine.exportWav({}, null, inactive));
+      }
+    }
+    results.disabledEffectCv = {};
+    for (const effect of ["distortion", "chorus", "phaser", "delay", "reverb"]) {
+      const base = structuredClone(cvBase);
+      base.fx.distortion.enabled = false;
+      const baseline = await engine.exportWav({}, null, base);
+      base.patchbay.cables.push({ from: "env.cv", to: `${effect}.mix` });
+      results.disabledEffectCv[effect] = meanDifference(baseline, await engine.exportWav({}, null, base));
+    }
+    const lfoRate = structuredClone(cvBase);
+    lfoRate.patchbay.cables.push({ from: "lfo.cv", to: "vco.pitch" });
+    const unmodulatedRate = await engine.exportWav({}, null, lfoRate);
+    lfoRate.patchbay.cables.push({ from: "env.cv", to: "lfo.rate" });
+    results.lfoRateDifference = meanDifference(unmodulatedRate, await engine.exportWav({}, null, lfoRate));
+    const envelopeBase = structuredClone(cvBase);
+    envelopeBase.bpm = 120;
+    envelopeBase.attack = 0.01;
+    envelopeBase.decay = 0.02;
+    envelopeBase.sustain = 0.35;
+    envelopeBase.release = 0.2;
+    const plainEnvelope = await engine.exportWav({}, null, envelopeBase);
+    results.envelopeCv = {};
+    for (const parameter of ["attack", "decay", "sustain", "release"]) {
+      const patched = structuredClone(envelopeBase);
+      patched.patchbay.cables.push({ from: "env.cv", to: `env.${parameter}` });
+      results.envelopeCv[parameter] =
+        meanDifference(plainEnvelope, await engine.exportWav({}, null, patched));
+    }
     const tunedModular = structuredClone(modular);
     tunedModular.synth.vco.octave = 1;
     const tunedWav = await engine.exportWav({}, null, tunedModular);
@@ -325,6 +387,19 @@ try {
     assert.ok(difference > 1, `${connection}: ${difference}`);
   }
   assert.ok(results.mutedMasterCvSilent);
+  for (const [connection, difference] of Object.entries(results.boundedCv)) {
+    assert.ok(difference > 1, `${connection}: ${difference}`);
+  }
+  for (const [target, difference] of Object.entries(results.inactiveBoundedCv)) {
+    assert.ok(difference < 1, `Inactive ${target}: ${difference}`);
+  }
+  for (const [effect, difference] of Object.entries(results.disabledEffectCv)) {
+    assert.ok(difference < 1, `Disabled ${effect}: ${difference}`);
+  }
+  assert.ok(results.lfoRateDifference > 1, `LFO rate: ${results.lfoRateDifference}`);
+  for (const [parameter, difference] of Object.entries(results.envelopeCv)) {
+    assert.ok(difference > 1, `Envelope ${parameter}: ${difference}`);
+  }
   assert.ok(results.vcoTuneChangesAudio);
   assert.ok(results.vcaLevelMutesOutput);
   assert.equal(results.moleculeModularWav.header, "RIFF");
@@ -444,6 +519,10 @@ try {
   await page.getByLabel("EQ Low CV input").click();
   await page.getByLabel("ADSR CV out output", { exact: true }).click();
   await page.getByLabel("DISTORTION Drive CV input").click();
+  await page.getByLabel("ADSR CV out output", { exact: true }).click();
+  await page.getByLabel("DELAY Feedback CV input").click();
+  await page.getByLabel("ADSR CV out output", { exact: true }).click();
+  await page.getByLabel("ADSR Attack CV input").click();
   await page.getByLabel("Sekvencer pattern").selectOption("arpeggio");
   assert.equal(await page.getByLabel("Duljina sekvencera").inputValue(), "8");
   await page.getByRole("button", { name: "Spremi projekt" }).click();
@@ -462,9 +541,15 @@ try {
     cable.from === "lfo.cv" && cable.to === "eq.low"));
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "distortion.drive"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "env.cv" && cable.to === "delay.feedback"));
+  assert.ok(modularProject.audio.patchbay.cables.some(cable =>
+    cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Otvori", exact: true }).click();
   await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
   await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
+  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → delay feedback" }).waitFor();
+  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → env attack" }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {

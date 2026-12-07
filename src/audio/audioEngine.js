@@ -459,6 +459,42 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     connectEffectCv("env.cv", envelopeCv, "distortion.drive", drive.gain, 0.45);
   }
 
+  const boundedCv = [];
+  const cvTargets = [
+    ["lfo.rate", lfo.frequency, 0.05, 20, s => s.synth.lfo.rate],
+    ["eq.lowFrequency", eq.lowFrequency, 40, 950, s => s.eq.lowFrequency],
+    ["eq.highFrequency", eq.highFrequency, 1000, 12000, s => s.eq.highFrequency],
+    ["distortion.mix", distortion.wet, 0, 1, s => s.fx.distortion.mix, s => s.fx.distortion.enabled],
+    ["chorus.rate", chorus.frequency, 0.1, 8, s => s.fx.chorus.rate],
+    ["chorus.mix", chorus.wet, 0, 1, s => s.fx.chorus.mix, s => s.fx.chorus.enabled],
+    ["phaser.rate", phaser.frequency, 0.1, 8, s => s.fx.phaser.rate],
+    ["phaser.mix", phaser.wet, 0, 1, s => s.fx.phaser.mix, s => s.fx.phaser.enabled],
+    ["delay.time", delay.delayTime, 0.05, 1.95,
+      s => s.fx.delay.sync && s.bpm > 0 ? Math.min(1.95, 30 / s.bpm) : s.fx.delay.time],
+    ["delay.feedback", delay.feedback, 0, 0.85, s => s.fx.delay.feedback],
+    ["delay.mix", delay.wet, 0, 1, s => s.fx.delay.mix, s => s.fx.delay.enabled],
+    ["reverb.room", reverb.roomSize, 0, 0.95, s => s.fx.reverb.room],
+    ["reverb.mix", reverb.wet, 0, 1, s => s.fx.reverb.mix, s => s.fx.reverb.enabled],
+    ["gate.depth", gate.depth, 0, 1, s => s.fx.gate.depth],
+  ];
+  for (const [id, target, min, max, value, enabled] of cvTargets) {
+    const sources = [["lfo.cv", lfo], ["env.cv", envelopeCv]]
+      .filter(([sourceId]) => hasPatchCable(cables, sourceId, id));
+    if (!sources.length) continue;
+    const base = keep(new Tone.Signal(0));
+    const sum = keep(new Tone.Gain());
+    // Keep summed CV inside the control's safe range, including feedback parameters.
+    const shaper = keep(new Tone.WaveShaper(x =>
+      min + (max - min) * Math.max(0, Math.min(1, (x + 0.25) * 2)), 4097));
+    base.chain(sum, shaper, target);
+    const gains = sources.map(([sourceId, source]) => {
+      const gain = keep(new Tone.Gain());
+      source.chain(gain, sum);
+      return { sourceId, gain };
+    });
+    boundedCv.push({ target, min, max, value, enabled, base, gains });
+  }
+
   const ports = {
     "vco.out": oscillatorGain, "sub.out": subGain, "noise.out": noiseGain, "molecule.out": moleculeBus,
     "molecule.atoms.out": moleculeLayerBuses.atoms,
@@ -486,7 +522,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, phaser, delay, reverb, gate,
     oscillator, oscillatorGain, subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners,
     plan,
-    lfo, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain, effectCvGains, modulatedDistortion,
+    lfo, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain, effectCvGains, boundedCv, modulatedDistortion,
     currentNoteFrequency: sequence.notes[0].frequency, settings, sequence, transport: null,
   };
   const transport = Tone.getTransport();
@@ -527,6 +563,13 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       }
     }
     if (hasPatchCable(current.patchbay.cables, "seq.gate", "env.gate")) {
+      for (const parameter of ["attack", "decay", "sustain", "release"]) {
+        if (!hasPatchCable(cables, "env.cv", `env.${parameter}`)) continue;
+        const maximum = parameter === "sustain" ? 1 : 3;
+        const modulation = envelopeCv.getValueAtTime(time) * maximum * 0.25;
+        envelope[parameter] = Math.min(maximum, current[parameter] + modulation);
+        envelopeCv[parameter] = envelope[parameter];
+      }
       envelope.triggerAttackRelease(interval * 0.8, time, velocity);
       envelopeCv.triggerAttackRelease(interval * 0.8, time, velocity);
     }
@@ -622,6 +665,15 @@ function applyModularSettings(graph, settings) {
   graph.envelope.sustain = settings.sustain;
   graph.envelope.release = settings.release;
   graph.filterEnvelopeGain.gain.value = settings.acid.amount * (18000 - settings.filter.cutoff);
+  for (const route of graph.boundedCv) {
+    const active = !route.enabled || route.enabled(settings);
+    const value = active ? route.value(settings) : 0;
+    route.target.value = 0;
+    route.base.value = (value - route.min) / (route.max - route.min) / 2 - 0.25;
+    for (const { sourceId, gain } of route.gains) {
+      gain.gain.value = active ? 0.2 * (sourceId === "lfo.cv" ? settings.synth.lfo.depth : 1) : 0;
+    }
+  }
   if (graph.transport) graph.transport.bpm.value = Math.max(1, settings.bpm);
   graph.oscillator.type = settings.waveform;
   if (settings.waveform === "pulse") graph.oscillator.width.value = settings.synth.pulseWidth * 2 - 1;

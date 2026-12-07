@@ -139,8 +139,10 @@ nav { display: grid; gap: 5px; }
 .patchbay-board { position: relative; min-width: 930px; }
 .patch-module-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 48px 14px; padding: 10px 8px; }
 .patch-module { --module-accent: var(--mint); min-height: 132px; padding: 12px; border: 1px solid #39465e; border-top: 3px solid var(--module-accent); border-radius: 9px; background: color-mix(in srgb, var(--module-accent) 7%, #192130); }
-.patch-module-molecule, .patch-module-adsr, .patch-module-lfo, .patch-module-output { --module-accent: var(--purple); }
-.patch-module-seq, .patch-module-vcf, .patch-module-mixer { --module-accent: var(--gold); }
+.patch-module-molecule, .patch-module-adsr, .patch-module-lfo, .patch-module-output,
+.patch-module-phaser, .patch-module-reverb { --module-accent: var(--purple); }
+.patch-module-seq, .patch-module-vcf, .patch-module-mixer, .patch-module-distortion,
+.patch-module-delay { --module-accent: var(--gold); }
 .patch-module h3 { margin-bottom: 8px; color: var(--module-accent); font-size: 11px; letter-spacing: .12em; }
 .patch-port-row { display: flex; align-items: center; gap: 7px; height: 25px; color: #aebbd0; font-size: 10px; white-space: nowrap; }
 .patch-port-row.output { justify-content: flex-end; }

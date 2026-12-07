@@ -114,9 +114,18 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   const cables = validatePatchCables(structuredClone(initialPatchCables));
   assert.ok(hasModularAudioPath(cables));
   for (const from of ["lfo.cv", "env.cv"]) {
-    for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level"]) {
+    for (const to of ["eq.low", "eq.mid", "eq.high", "distortion.drive", "vcf.resonance", "output.level",
+      "eq.lowFrequency", "eq.highFrequency", "distortion.mix", "chorus.rate", "chorus.mix",
+      "phaser.rate", "phaser.mix", "delay.time", "delay.feedback", "delay.mix",
+      "reverb.room", "reverb.mix", "gate.depth"]) {
       assert.deepEqual(validatePatchCables([...cables, { from, to }]).at(-1), { from, to });
     }
+  }
+  assert.deepEqual(validatePatchCables([...cables, { from: "env.cv", to: "lfo.rate" }]).at(-1),
+    { from: "env.cv", to: "lfo.rate" });
+  for (const parameter of ["attack", "decay", "sustain", "release"]) {
+    const cable = { from: "env.cv", to: `env.${parameter}` };
+    assert.deepEqual(validatePatchCables([...cables, cable]).at(-1), cable);
   }
   const cvCables = [...cables, { from: "lfo.cv", to: "eq.low" },
     { from: "env.cv", to: "eq.low" }, { from: "env.cv", to: "distortion.drive" }];
