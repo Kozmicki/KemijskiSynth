@@ -13,6 +13,7 @@ import { parseFormula, formatFormula } from "./chemistry/formulas.js";
 import { validateProject } from "./chemistry/projects.js";
 import { AudioEngine, initialAudioSettings } from "./audio/audioEngine.js";
 import { randomPatchCables } from "./audio/patchbay.js";
+import { randomizeKnobs } from "./audio/randomizeKnobs.js";
 import { navigationItems } from "./navigation.js";
 
 const titles = Object.fromEntries(navigationItems.map(([id, , title]) => [id, title]));
@@ -29,8 +30,9 @@ export default function App() {
   const [audio, setAudio] = useState(() => {
     const initial = structuredClone(initialAudioSettings);
     initial.mode = "modular";
+    initial.patchbay.source = "molecule";
     initial.patchbay.cables = randomPatchCables(initial.patchbay.source);
-    return initial;
+    return randomizeKnobs(initial);
   });
   const [playback, setPlayback] = useState("stopped");
   const [fullscreen, setFullscreen] = useState(false);
@@ -237,9 +239,14 @@ export default function App() {
     setSpectrum(null);
     setLoadingSpectrum(false);
     const next = structuredClone(initialAudioSettings);
+    next.patchbay.source = "molecule";
     next.mode = preferences.newProjectMode === "current" ? audio.mode : preferences.newProjectMode;
-    if (next.mode === "modular") next.patchbay.cables = randomPatchCables(next.patchbay.source);
-    setAudio(next);
+    if (next.mode === "modular") {
+      next.patchbay.cables = randomPatchCables(next.patchbay.source);
+      setAudio(randomizeKnobs(next));
+    } else {
+      setAudio(next);
+    }
     setSelectedElement(null);
     report("New project.");
   }

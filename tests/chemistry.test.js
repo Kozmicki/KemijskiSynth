@@ -4,6 +4,7 @@ import { atomicFrequency, elements, elementsBySymbol } from "../src/chemistry/el
 import { atomVoices, parseFormula } from "../src/chemistry/formulas.js";
 import { irFrequency } from "../src/audio/irSounds.js";
 import { initialAudioSettings } from "../src/audio/audioEngine.js";
+import { randomizeKnobs } from "../src/audio/randomizeKnobs.js";
 import { validateProject } from "../src/chemistry/projects.js";
 import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } from "../src/audio/melody.js";
 import { hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
@@ -223,6 +224,25 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
     version: 1, formula: "H2O", spectrumId: null,
     audio: { ...structuredClone(initialAudioSettings), mode: "modular" },
   }).audio.patchbay.cables, initialPatchCables);
+});
+
+test("randomizacija mijenja samo vrijednosti potenciometara i čuva master i patch", () => {
+  const settings = structuredClone(initialAudioSettings);
+  settings.master = 0.73;
+  const original = structuredClone(settings);
+  const randomized = randomizeKnobs(settings, () => 0.5);
+  assert.notEqual(randomized.filter.cutoff, settings.filter.cutoff);
+  assert.equal(randomized.master, settings.master);
+  assert.deepEqual(randomized.patchbay, settings.patchbay);
+  assert.deepEqual(randomized.sequencer, settings.sequencer);
+  assert.deepEqual(randomized.drums, settings.drums);
+  assert.equal(randomized.filter.enabled, settings.filter.enabled);
+  assert.equal(randomized.fx.delay.sync, settings.fx.delay.sync);
+  assert.equal(randomized.mixer.channels[0].level, settings.mixer.channels[0].level);
+  assert.ok(randomized.bpm >= 60 && randomized.bpm <= 180);
+  assert.ok(Number.isInteger(randomized.synth.vco.octave));
+  assert.ok(randomized.modules.vcf2.cutoff >= 40 && randomized.modules.vcf2.cutoff <= 18000);
+  assert.deepEqual(settings, original);
 });
 
 test("random cable patterns have valid source paths and mandatory gate and pitch", () => {

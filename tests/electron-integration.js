@@ -47,6 +47,7 @@ try {
     assert.ok(nativeMenu.includes(label), `File menu missing ${label}`);
   }
   assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.locator(".patch-cable-list button").count() > 0);
   const errors = [];
@@ -61,6 +62,20 @@ try {
   assert.ok(await graph.locator(".peak-marker").count() > 0);
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
+  for (const layer of ["Atomic layer", "IR peaks", "IR background"]) {
+    await page.getByLabel(`${layer} volume`, { exact: true }).dblclick();
+    await page.getByLabel(`${layer} pan`, { exact: true }).dblclick();
+  }
+  for (const control of ["Attack", "Decay", "Sustain", "Release"]) {
+    await page.locator(".patch-module-adsr").getByLabel(control, { exact: true }).dblclick();
+  }
+  for (const control of ["VCA level", "Mixer master gain", "Mixer master pan", "Mixer master level"]) {
+    await page.getByLabel(control, { exact: true }).dblclick();
+  }
+  for (let channel = 1; channel <= 8; channel++) {
+    await page.getByLabel(`Channel ${channel} gain`, { exact: true }).dblclick();
+    await page.getByLabel(`Channel ${channel} pan`, { exact: true }).dblclick();
+  }
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("Space");
   await page.getByText("PLAYING", { exact: true }).waitFor();
@@ -751,12 +766,14 @@ try {
   await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
   assert.equal(await page.locator(".sequencer-step").count(), 32);
   const octaveKnob = page.getByLabel("Octave");
+  await octaveKnob.dblclick();
   await octaveKnob.focus();
   await octaveKnob.press("ArrowRight");
   await page.getByText("+1 oct", { exact: true }).waitFor();
   await octaveKnob.dblclick();
   await page.getByText("0 oct", { exact: true }).waitFor();
   const portamentoKnob = page.getByLabel("Portamento");
+  await portamentoKnob.dblclick();
   await portamentoKnob.focus();
   await portamentoKnob.press("ArrowRight");
   assert.equal(await portamentoKnob.inputValue(), "20");
@@ -765,6 +782,7 @@ try {
   await page.getByLabel("VCF envelope enabled").check();
   assert.equal(await page.getByLabel("VCF envelope enabled").isChecked(), true);
   const layerVolumeKnob = page.getByLabel("Atomic layer volume");
+  await layerVolumeKnob.dblclick();
   await layerVolumeKnob.focus();
   await layerVolumeKnob.press("ArrowRight");
   assert.equal(await layerVolumeKnob.inputValue(), "710");
@@ -794,6 +812,8 @@ try {
   assert.equal((await readFile(wavPath)).subarray(0, 4).toString(), "RIFF");
   await page.getByLabel("Play mode").selectOption("modular");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  await page.getByLabel("Patch pattern").selectOption("acid-303");
+  await page.getByLabel("Modular source").selectOption("vco");
   assert.equal(await page.locator(".mixer-strip").count(), 9);
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "1");
   assert.equal(await page.getByRole("heading", { name: "8-channel mixer" }).count(), 1);
@@ -913,12 +933,18 @@ try {
     await page.getByText("Project saved.").waitFor();
     return JSON.parse(await readFile(projectPath, "utf8"));
   };
-  const baseline = await snapshot();
+  const initialSnapshot = await snapshot();
+  await page.getByRole("button", { name: "Randomize knobs" }).click();
+  const randomizedKnobs = await snapshot();
+  assert.deepEqual(randomizedKnobs.audio.patchbay, initialSnapshot.audio.patchbay);
+  assert.equal(randomizedKnobs.audio.master, initialSnapshot.audio.master);
+  const baseline = randomizedKnobs;
   const withoutCables = project => {
     const result = structuredClone(project);
     delete result.audio.patchbay.cables;
     return result;
   };
+  await page.getByLabel("Patch pattern").selectOption("custom");
   await page.getByLabel("Patch pattern").selectOption("acid-303");
   assert.equal(await page.getByLabel("Modular source").inputValue(), "vco");
   assert.deepEqual(withoutCables(await snapshot()), withoutCables(baseline));
@@ -989,6 +1015,7 @@ try {
     });
   });
   const modularLayerVolume = page.getByLabel("Atomic layer volume");
+  await modularLayerVolume.dblclick();
   await modularLayerVolume.focus();
   await modularLayerVolume.press("ArrowRight");
   assert.equal(await modularLayerVolume.inputValue(), "710");
@@ -1011,6 +1038,7 @@ try {
   await page.getByLabel("Sequencer pattern").selectOption("arpeggio");
   assert.equal(await page.getByLabel("Sequencer length").inputValue(), "8");
   const rackOctave = page.locator(".patch-module-vco").getByLabel("Octave", { exact: true });
+  await rackOctave.dblclick();
   await rackOctave.focus();
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
@@ -1020,9 +1048,12 @@ try {
   await channelFader.press("Home");
   for (let i = 0; i < 40; i++) await channelFader.press("ArrowRight");
   const kickVolume = page.getByLabel("Kick volume", { exact: true });
+  await kickVolume.dblclick();
   await kickVolume.focus();
   await kickVolume.press("ArrowLeft");
-  await page.locator(".patch-module-vco2").getByLabel("Octave", { exact: true }).press("ArrowRight");
+  const secondOctave = page.locator(".patch-module-vco2").getByLabel("Octave", { exact: true });
+  await secondOctave.dblclick();
+  await secondOctave.press("ArrowRight");
   await page.getByRole("button", { name: "Save project" }).click();
   await page.getByText("Project saved.").waitFor();
   const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
@@ -1071,6 +1102,7 @@ try {
   const newModularProject = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(newModularProject.formula, "H2O");
   assert.equal(newModularProject.moleculeName, "Water");
+  assert.equal(newModularProject.audio.patchbay.source, "molecule");
   assert.ok(newModularProject.audio.patchbay.cables.length > 0);
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {

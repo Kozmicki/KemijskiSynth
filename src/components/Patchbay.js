@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { patchPorts, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../audio/patchbay.js";
+import { randomizeKnobs } from "../audio/randomizeKnobs.js";
 import MixEngine from "./MixEngine.js";
 
 const modules = [
@@ -175,6 +176,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         </label>
         <button onClick={() => onAudio({ ...audio, patchbay: { ...audio.patchbay, cables: [] } })}>Remove all cables</button>
         <button onClick={() => setCables(randomPatchCables(audio.patchbay.source))}>Randomize cables</button>
+        <button onClick={() => onAudio(randomizeKnobs(audio))}>Randomize knobs</button>
         <button onClick={savePattern}>Save cable pattern</button>
         <button onClick={loadPattern}>Load cable pattern</button>
       </div>
