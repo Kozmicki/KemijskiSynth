@@ -22,8 +22,8 @@ export default function MixEngine({ audio, onAudio, spectrum, counts, renderJack
     <div className="layer-grid">{Object.entries(layerTitles).map(([name, [title, subtitle]]) => {
       const layer = audio.layers[name];
       return <div className="layer-card" key={name} {...(renderJack ? moduleProps(name) : {})}>
-        {renderJack && renderHandle(name, title)}
-        <div className="layer-top"><div><small>{subtitle}</small><h3>{title}</h3></div><b className="count-badge">{sizes[name]}</b></div>
+        {renderJack && renderHandle(name, title, subtitle)}
+        <div className="layer-top">{!renderJack && <div><small>{subtitle}</small><h3>{title}</h3></div>}<b className="count-badge">{sizes[name]}</b></div>
         <div className="inline-controls">
           <label><input type="checkbox" checked={layer.enabled} onChange={e => setLayer(name, "enabled", e.target.checked)} /> Enabled</label>
           <label><input type="checkbox" checked={layer.solo} onChange={e => setLayer(name, "solo", e.target.checked)} /> Solo</label>

@@ -157,8 +157,13 @@ nav { display: grid; gap: 5px; }
 .patch-rack-controls .patch-module-vcamixer, .patch-rack-controls .patch-module-acid { grid-column: span 2; }
 .patch-rack-controls .patch-module-mixer, .patch-rack-controls .patch-module-seq,
 .patch-rack-controls .patch-module-drums { grid-column: 1 / -1; }
-.rack-drag-handle { align-self: flex-end; padding: 4px 8px; margin-bottom: 8px; color: #b7c9da; font-size: 10px; cursor: grab; touch-action: none; user-select: none; }
+.rack-module-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
+.rack-module-title { min-width: 0; overflow-wrap: anywhere; }
+.rack-module-title .eyebrow { color: var(--mint); }
+.rack-module-title h2 { color: #e8f0fb; }
+.rack-drag-handle { flex-shrink: 0; padding: 4px 8px; color: #b7c9da; font-size: 10px; cursor: grab; touch-action: none; user-select: none; }
 .rack-drag-handle:active { cursor: grabbing; }
+.patch-mix-engine .layer-top { justify-content: flex-end; }
 [data-rack-drop="true"] { outline: 2px solid var(--mint); outline-offset: -2px; }
 [data-rack-moving="true"] { opacity: .65; }
 .drum-row { display: grid; grid-template-columns: 85px 76px minmax(0, 1fr); align-items: center; gap: 8px; margin: 8px 0; }

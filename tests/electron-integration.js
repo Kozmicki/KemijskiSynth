@@ -864,9 +864,29 @@ try {
   assert.equal(await page.locator(".patch-cable-list").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Remove all cables" }).count(), 0);
   assert.equal(await page.locator(".drum-step").count(), 64);
+  assert.equal(await page.locator("[data-rack-id]").count(), 33);
+  for (const module of await page.locator("[data-rack-id]").all()) {
+    const header = module.locator(":scope > .rack-module-header");
+    const id = await module.getAttribute("data-rack-id");
+    assert.equal(await header.count(), 1, `${id}: module header`);
+    assert.ok(await header.locator(".eyebrow").isVisible() && (await header.locator(".eyebrow").innerText()).trim(),
+      `${id}: visible description`);
+    assert.ok(await header.getByRole("heading", { level: 2 }).isVisible() &&
+      (await header.getByRole("heading", { level: 2 }).innerText()).trim(), `${id}: visible title`);
+    assert.equal(await header.getByRole("button", { name: /^Move .* module$/ }).count(), 1, `${id}: move handle`);
+  }
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: originalViewport.height });
+    const overflowingHeaders = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-rack-id]")].filter(module => {
+        const header = module.querySelector(":scope > .rack-module-header");
+        const title = header.querySelector(".rack-module-title").getBoundingClientRect();
+        const button = header.querySelector(".rack-drag-handle").getBoundingClientRect();
+        const bounds = header.getBoundingClientRect();
+        return title.left < bounds.left - 1 || title.right > button.left + 1 || button.right > bounds.right + 1;
+      }).map(module => module.dataset.rackId));
+    assert.deepEqual(overflowingHeaders, [], `Module headers should fit at ${width}px`);
     const caption = await page.locator(".patch-module-adsr .adsr-caption").evaluate(element => {
       const rect = element.getBoundingClientRect();
       const heading = element.closest(".card-heading").getBoundingClientRect();

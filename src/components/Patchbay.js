@@ -12,6 +12,17 @@ const defaultLayout = ["atoms", "peaks", "background", "vcf-envelope", "adsr", "
   "noise", "lfo", "lfo2", "lfo3", "vcf", "vcf2", "vcf3", "vca", "vca2", "vca3", "vcamixer",
   "eq", "distortion", "chorus", "phaser", "delay", "reverb", "gate", "output", "tempo", "acid",
   "molecule", "mixer", "seq", "drums"];
+const moduleCategories = {
+  "vcf-envelope": "FILTER MODULATION", adsr: "AMPLIFIER ENVELOPE",
+  vco: "OSCILLATOR", vco2: "OSCILLATOR", sub: "OSCILLATOR", noise: "SOUND SOURCE",
+  lfo: "MODULATION", lfo2: "MODULATION", lfo3: "MODULATION",
+  vcf: "FILTER", vcf2: "FILTER", vcf3: "FILTER",
+  vca: "AMPLIFIER", vca2: "AMPLIFIER", vca3: "AMPLIFIER", vcamixer: "AUDIO MIXING",
+  eq: "EQUALIZER", distortion: "EFFECT", chorus: "EFFECT", phaser: "EFFECT",
+  delay: "EFFECT", reverb: "EFFECT", gate: "EFFECT", output: "MASTER OUTPUT",
+  tempo: "MASTER CLOCK", acid: "FILTER MODULATION", molecule: "AUDIO SOURCE",
+  mixer: "AUDIO MIXING", seq: "MONOPHONIC STEP SEQUENCER", drums: "RHYTHM",
+};
 
 function loadLayout() {
   try {
@@ -96,8 +107,10 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       "data-rack-drop": dropTarget === id || undefined, "data-rack-moving": moving === id || undefined };
   }
 
-  function renderHandle(id, label) {
-    return <button type="button" className="rack-drag-handle"
+  function renderHandle(id, label, category = moduleCategories[id], title = label) {
+    return <div className="rack-module-header">
+      <div className="rack-module-title"><p className="eyebrow">{category}</p><h2>{title}</h2></div>
+      <button type="button" className="rack-drag-handle"
       aria-label={`Move ${label} module`} title="Drag to move; use arrow keys to reorder"
       onPointerDown={event => {
         if (event.button !== 0) return;
@@ -137,7 +150,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         event.preventDefault();
         const target = layout.order[layout.order.indexOf(id) + direction];
         if (target) moveModule(id, target, direction > 0);
-      }}><span aria-hidden="true">⋮⋮</span> Move</button>;
+      }}><span aria-hidden="true">⋮⋮</span> Move</button>
+    </div>;
   }
 
   function moduleAtPoint(x, y) {
