@@ -6,7 +6,7 @@ export const legacyMixerChannels = {
   "molecule.out": 7,
 };
 const mixerInputs = Array.from({ length: mixerChannelCount }, (_, index) => `mixer.ch${index + 1}.in`);
-const mixerSources = [...Object.keys(legacyMixerChannels), "drums.out",
+const mixerSources = [...Object.keys(legacyMixerChannels), "drums.out", "seq.audio",
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.out`),
   "vcf.out", "vcf2.out", "vcf3.out", "vca.out", "vca2.out", "vca3.out", "vcaMixer.out"];
 const additionalVcaInputs = ["vca2.in", "vca3.in",
@@ -53,6 +53,7 @@ export const patchPorts = [
   { id: "lfo.rate", module: "LFO", label: "Rate CV", direction: "input", type: "cv" },
   { id: "seq.pitch", module: "SEQ", label: "Pitch CV", direction: "output", type: "cv" },
   { id: "seq.gate", module: "SEQ", label: "Gate out", direction: "output", type: "gate" },
+  { id: "seq.audio", module: "SEQ", label: "Bass audio", direction: "output", type: "audio" },
   { id: "tempo.clock", module: "TEMPO", label: "Clock out", direction: "output", type: "gate" },
   { id: "mixer.in", module: "MIXER", label: "Audio in", direction: "input", type: "audio" },
   { id: "mixer.out", module: "MIXER", label: "Audio out", direction: "output", type: "audio" },
@@ -334,6 +335,29 @@ export function randomPatchCables(source, random = Math.random) {
   return validatePatchCables(cables);
 }
 
+export function defaultPatchCables(source, random = Math.random) {
+  const randomized = randomPatchCables(source, random);
+  const cables = [
+    ...(source !== "molecule" ? [
+      extraCable("vco.out", "vcaMixer.ch1.in"),
+      extraCable("sub.out", "vcaMixer.ch2.in"),
+      extraCable("noise.out", "vcaMixer.ch3.in"),
+    ] : []),
+    ...(source !== "vco" ? moleculeSourceIds.map((id, index) =>
+      extraCable(id, `mixer.ch${index + 2}.in`)) : []),
+    extraCable("vcaMixer.out", "env.in"),
+    ...randomized.filter(cable => cable.from === "env.out" || cable.from === "vcf.out"),
+    extraCable("vca.out", "mixer.ch1.in"),
+    extraCable("drums.out", "mixer.ch5.in"),
+    extraCable("seq.audio", "mixer.ch6.in"),
+    extraCable("mixer.out", "output.in"),
+    extraCable("seq.gate", "env.gate"),
+    ...(source !== "molecule" ? [extraCable("seq.pitch", "vco.pitch")] : []),
+  ];
+  const modulation = randomized.filter(cable => cable.from === "lfo.cv" || cable.from === "env.cv");
+  return validatePatchCables([...cables, ...modulation.slice(0, 32 - cables.length)]);
+}
+
 export function validatePatchPattern(pattern) {
   if (!pattern || typeof pattern !== "object" || Array.isArray(pattern) ||
       pattern.format !== "chem-music-studio-patch" || pattern.version !== 1 ||
@@ -402,7 +426,7 @@ export function hasModularAudioPath(cables, source = "all") {
     "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"];
   const pending = portById.get(source)?.type === "audio" ? [source] : source === "vco" ? vcoSources :
     source === "molecule" ? moleculeSources :
-      [...vcoSources, ...moleculeSources];
+      [...vcoSources, ...moleculeSources, "seq.audio"];
   const visited = new Set();
   while (pending.length) {
     const current = pending.pop();

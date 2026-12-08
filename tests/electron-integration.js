@@ -50,11 +50,76 @@ try {
   assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.locator(".patch-cable-hit").count() > 0);
-  for (const [from, to] of [["vco.out", "mixer.in"], ["molecule.atoms.out", "mixer.in"],
-    ["molecule.peaks.out", "mixer.in"], ["molecule.background.out", "mixer.in"],
+  for (const [from, to] of [["vco.out", "vcaMixer.ch1.in"], ["vca.out", "mixer.ch1.in"],
+    ["molecule.atoms.out", "mixer.ch2.in"], ["molecule.peaks.out", "mixer.ch3.in"],
+    ["molecule.background.out", "mixer.ch4.in"], ["drums.out", "mixer.ch5.in"],
+    ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"],
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
+  const initialCableCount = await page.locator(".patch-cable-hit").count();
+  await page.getByRole("button", { name: "Acid preset" }).click();
+  assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
+  assert.equal(await page.locator(".patch-cable-hit").count(), initialCableCount);
+  const sidebarWidth = (await page.locator(".sidebar").boundingBox()).width;
+  for (const [button, zoom] of [["Zoom out modules", 0.9], ["Zoom in modules", 1], ["Zoom in modules", 1.1]]) {
+    await page.getByRole("button", { name: button }).click();
+    assert.equal((await page.locator(".sidebar").boundingBox()).width, sidebarWidth);
+    await page.waitForFunction(expected => {
+      const board = document.querySelector(".patchbay-board");
+      const scale = board.getBoundingClientRect().width / board.offsetWidth;
+      const port = board.querySelector('[data-port="molecule.atoms.out"]').getBoundingClientRect();
+      const cable = board.querySelector('.patch-cable-hit[data-from="molecule.atoms.out"]');
+      if (!cable) return false;
+      const point = cable.getPointAtLength(0).matrixTransform(cable.getScreenCTM());
+      return Math.abs(scale - expected) < 0.01 &&
+        Math.abs(point.x - (port.left + port.width / 2)) < 1 &&
+        Math.abs(point.y - (port.top + port.height / 2)) < 1;
+    }, zoom);
+  }
+  await page.getByRole("button", { name: "Zoom out modules" }).click();
+  await page.getByLabel("Drum pattern").selectOption("four-floor");
+  assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  const drumPatternPath = path.join(temporary, "drums.json");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, drumPatternPath);
+  await page.getByRole("button", { name: "Save drum pattern" }).click();
+  await page.getByText("Drum pattern saved.").waitFor();
+  await page.getByLabel("Drum pattern").selectOption("empty");
+  await page.getByRole("button", { name: "Load drum pattern" }).click();
+  await page.getByText("Drum pattern loaded.").waitFor();
+  assert.equal(await page.getByLabel("Drum pattern").inputValue(), "four-floor");
+  await page.getByRole("button", { name: "Play drums" }).click();
+  await page.getByRole("button", { name: "Stop drums" }).waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
+  assert.equal(await page.getByLabel("Channel 6 signal level").getAttribute("aria-valuenow"), "0.00");
+  await page.getByLabel("Channel 5 level", { exact: true }).fill("0");
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) === 0,
+    null, { timeout: 10000 });
+  await page.getByLabel("Channel 5 level", { exact: true }).fill("1");
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).first().click();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 6 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
+  await page.getByRole("button", { name: "Stop drums" }).waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 6 signal level"]').getAttribute("aria-valuenow")) === 0,
+    null, { timeout: 10000 });
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).first().click();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop drums" }).click();
+  assert.equal(await page.getByText("PLAYING", { exact: true }).count(), 1);
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByText("New project.").waitFor();
   const rackIds = await page.locator("[data-rack-id]").evaluateAll(nodes => nodes.map(node => node.dataset.rackId));
   assert.equal(new Set(rackIds).size, rackIds.length);
   assert.equal(rackIds.length, 33);
@@ -145,28 +210,30 @@ try {
   await page.getByRole("heading", { name: "Periodic table", level: 1 }).waitFor();
   await page.keyboard.press("Control+ArrowUp");
   await page.getByRole("heading", { name: "Studio", level: 1 }).waitFor();
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
   await page.waitForFunction(() => {
     const canvas = document.querySelector(".spectrum-analyzer");
     const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
     return pixels.some((value, index) => index % 4 === 3 && value > 0);
   });
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   await page.getByText("READY", { exact: true }).waitFor();
+  await page.getByLabel("Play mode").selectOption("melody");
   await page.getByRole("button", { name: "Acid preset" }).click();
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Playing IR peak .* cm⁻¹/).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: "New", exact: true }).click();
   assert.equal(await page.getByLabel("Molecule name").inputValue(), "Water");
   assert.equal(await page.getByLabel("Molecular formula").inputValue(), "H2O");
+  await page.getByLabel("Play mode").selectOption("melody");
   await page.getByRole("button", { name: "Acid preset" }).click();
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Playing [HO] ·/).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Periodic table/ }).click();
   await page.locator(".element.sounding").waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   assert.equal(await page.locator(".element.sounding").count(), 0);
   await page.getByRole("button", { name: /Library/ }).click();
   await page.getByLabel("Search spectra").fill("aceton");
@@ -266,6 +333,25 @@ try {
     const modularWav = await engine.exportWav({}, null, modular);
     results.modularWav = { header: String.fromCharCode(...modularWav.slice(0, 4)),
       nonzero: modularWav.slice(44).some(value => value !== 0) };
+    const separateBass = structuredClone(initialAudioSettings);
+    separateBass.mode = "modular";
+    separateBass.bpm = 300;
+    separateBass.sequencer.length = 8;
+    separateBass.patchbay.cables = [{ from: "seq.audio", to: "mixer.ch6.in" },
+      { from: "mixer.out", to: "output.in" }];
+    const bassChannelWav = await engine.exportWav({}, null, separateBass);
+    separateBass.mixer.channels[5].level = 0;
+    const mutedBassChannelWav = await engine.exportWav({}, null, separateBass);
+    results.separateBass = bassChannelWav.slice(44).some(Boolean) && !mutedBassChannelWav.slice(44).some(Boolean);
+    const separateDrums = structuredClone(separateBass);
+    separateDrums.patchbay.cables = [{ from: "drums.out", to: "mixer.ch5.in" },
+      { from: "mixer.out", to: "output.in" }];
+    separateDrums.drums.kick[0] = true;
+    separateDrums.sequencer.steps.forEach(step => { step.enabled = false; });
+    const drumChannelWav = await engine.exportWav({}, null, separateDrums);
+    separateDrums.mixer.channels[4].level = 0;
+    const mutedDrumChannelWav = await engine.exportWav({}, null, separateDrums);
+    results.separateDrums = drumChannelWav.slice(44).some(Boolean) && !mutedDrumChannelWav.slice(44).some(Boolean);
     const cvBase = structuredClone(initialAudioSettings);
     cvBase.mode = "modular";
     cvBase.bpm = 300;
@@ -719,6 +805,8 @@ try {
   assert.ok(results.filterEnvelopeChangesAudio);
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
+  assert.ok(results.separateBass);
+  assert.ok(results.separateDrums);
   assert.ok(results.mixerFaderSilent);
   assert.ok(results.mixerMasterSilent);
   assert.ok(results.mixerPan.leftSum > 0 && results.mixerPan.rightSum < results.mixerPan.leftSum * 0.01);
@@ -832,14 +920,21 @@ try {
   assert.equal(project.spectrumId, "nist:aceton.jdx");
   assert.equal(project.audio.mode, "melody");
   assert.equal(project.audio.acid.enabled, true);
-  await page.getByLabel("Play mode").selectOption("sequencer");
-  assert.ok(await page.evaluate(() => {
-    const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
-    const tempo = [...document.querySelectorAll("h2")].find(node => node.textContent === "Tempo").closest("section");
-    const sequencer = document.querySelector(".sequencer-grid").closest("section");
-    return filter.nextElementSibling === tempo && tempo.nextElementSibling === sequencer &&
-      filter.lastElementChild.classList.contains("acid-controls");
-  }));
+  for (const mode of ["spectrum", "melody", "sequencer"]) {
+    await page.getByLabel("Play mode").selectOption(mode);
+    await page.getByRole("heading", { name: "Module rack" }).waitFor();
+    assert.equal(await page.locator(".patch-cable-hit").count(), 0);
+    for (const id of ["atoms", "adsr", "vco", "vcf", "tempo", "acid"]) {
+      const panel = page.locator(`[data-rack-id="${id}"]`);
+      assert.equal(await panel.locator(":scope > .rack-module-header").count(), 1, `${mode}: ${id} header`);
+    }
+    const vco = page.locator('[data-rack-id="vco"]');
+    const previousOrder = Number(await vco.evaluate(node => getComputedStyle(node).order));
+    await page.getByRole("button", { name: "Move VCO module" }).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.notEqual(Number(await vco.evaluate(node => getComputedStyle(node).order)), previousOrder);
+    await page.getByRole("button", { name: "Reset layout" }).click();
+  }
   await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
   assert.equal(await page.locator(".sequencer-step").count(), 32);
   const octaveKnob = page.getByLabel("Octave");
@@ -878,9 +973,9 @@ try {
   assert.notEqual(await masterLow.inputValue(), defaultLowPosition);
   await masterLow.dblclick();
   assert.equal(await masterLow.inputValue(), await page.getByLabel("Low", { exact: true }).inputValue());
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Step \d+ · /).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.getByText("Spectrum loaded: Acetone.").waitFor();
@@ -1292,8 +1387,10 @@ try {
   assert.equal(newModularProject.moleculeName, "Water");
   assert.equal(newModularProject.audio.patchbay.source, "both");
   assert.ok(newModularProject.audio.patchbay.cables.length > 0);
-  for (const [from, to] of [["vco.out", "mixer.in"], ["molecule.atoms.out", "mixer.in"],
-    ["molecule.peaks.out", "mixer.in"], ["molecule.background.out", "mixer.in"],
+  for (const [from, to] of [["vco.out", "vcaMixer.ch1.in"], ["vca.out", "mixer.ch1.in"],
+    ["molecule.atoms.out", "mixer.ch2.in"], ["molecule.peaks.out", "mixer.ch3.in"],
+    ["molecule.background.out", "mixer.ch4.in"], ["drums.out", "mixer.ch5.in"],
+    ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"],
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.ok(newModularProject.audio.patchbay.cables.some(cable => cable.from === from && cable.to === to));
   }

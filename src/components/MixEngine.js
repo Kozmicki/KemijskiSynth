@@ -16,14 +16,14 @@ export default function MixEngine({ audio, onAudio, spectrum, counts, renderJack
     background: spectrum?.background?.length || 0,
   };
 
-  return <section className={renderJack ? "patch-mix-engine" : "card"}>
+  return <section className={renderHandle ? "patch-mix-engine" : "card"}>
     <div className="card-heading"><div><p className="eyebrow">MIX ENGINE</p><h2>Audio layers</h2></div>
       <span className="pill">Independent voices</span></div>
     <div className="layer-grid">{Object.entries(layerTitles).map(([name, [title, subtitle]]) => {
       const layer = audio.layers[name];
-      return <div className="layer-card" key={name} {...(renderJack ? moduleProps(name) : {})}>
-        {renderJack && renderHandle(name, title, subtitle)}
-        <div className="layer-top">{!renderJack && <div><small>{subtitle}</small><h3>{title}</h3></div>}<b className="count-badge">{sizes[name]}</b></div>
+      return <div className="layer-card" key={name} {...(renderHandle ? moduleProps(name) : {})}>
+        {renderHandle && renderHandle(name, title, subtitle)}
+        <div className="layer-top">{!renderHandle && <div><small>{subtitle}</small><h3>{title}</h3></div>}<b className="count-badge">{sizes[name]}</b></div>
         <div className="inline-controls">
           <label><input type="checkbox" checked={layer.enabled} onChange={e => setLayer(name, "enabled", e.target.checked)} /> Enabled</label>
           <label><input type="checkbox" checked={layer.solo} onChange={e => setLayer(name, "solo", e.target.checked)} /> Solo</label>

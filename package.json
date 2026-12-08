@@ -37,6 +37,7 @@
       "dist/**/*",
       "desktop/**/*",
       "src/audio/patchbay.js",
+      "src/audio/drumPatterns.js",
       "src/navigation.js",
       "package.json"
     ],

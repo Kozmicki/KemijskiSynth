@@ -27,8 +27,10 @@ try {
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
-  for (const from of ["vco.out", "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"]) {
-    assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="mixer.in"]`).count(), 1);
+  for (const [from, to] of [["vca.out", "mixer.ch1.in"], ["molecule.atoms.out", "mixer.ch2.in"],
+    ["molecule.peaks.out", "mixer.ch3.in"], ["molecule.background.out", "mixer.ch4.in"],
+    ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
+    assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [850, 1024, 1440, 1920]) {
@@ -54,14 +56,15 @@ try {
   await page.getByLabel("Search spectra").fill("aceton");
   await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();
   await page.getByRole("img", { name: "IR spectrum Acetone" }).waitFor();
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
+  await page.getByLabel("Play mode").selectOption("melody");
   await page.getByRole("button", { name: "Acid preset" }).click();
-  await page.getByRole("button", { name: /Play/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
   await page.getByText(/Playing IR peak .* cm⁻¹/).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Stop/ }).click();
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
   const wav = path.join(temporary, "output.wav");
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });

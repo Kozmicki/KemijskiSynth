@@ -44,6 +44,7 @@ function cablePath(start, end) {
 }
 
 export default function Patchbay({ audio, onAudio, spectrum, counts, renderControls }) {
+  const modular = audio.mode === "modular";
   const board = useRef(null);
   const audioRef = useRef(audio);
   audioRef.current = audio;
@@ -57,16 +58,19 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   const [layout, setLayout] = useState(loadLayout);
   const [moving, setMoving] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
+  const [zoom, setZoom] = useState(100);
   const cables = audio.patchbay.cables;
   const selectedPreset = uniquePresets.find(preset => cableKey(preset.cables) === cableKey(cables))?.id || "custom";
 
   function measurePorts() {
     if (!board.current) return;
     const bounds = board.current.getBoundingClientRect();
+    const scale = bounds.width / board.current.offsetWidth;
     const next = {};
     for (const [id, element] of portElements.current) {
       const rect = element.getBoundingClientRect();
-      next[id] = { x: rect.left + rect.width / 2 - bounds.left, y: rect.top + rect.height / 2 - bounds.top };
+      next[id] = { x: (rect.left + rect.width / 2 - bounds.left) / scale,
+        y: (rect.top + rect.height / 2 - bounds.top) / scale };
     }
     setPositions(next);
   }
@@ -83,7 +87,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       observer.disconnect();
       window.removeEventListener("resize", measurePorts);
     };
-  }, [cables, layout.order]);
+  }, [cables, layout.order, zoom, modular]);
 
   function saveLayout(order) {
     try {
@@ -148,7 +152,9 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
           ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : 0;
         if (!direction) return;
         event.preventDefault();
-        const target = layout.order[layout.order.indexOf(id) + direction];
+        const visible = new Set([...board.current.querySelectorAll("[data-rack-id]")].map(node => node.dataset.rackId));
+        const displayed = layout.order.filter(item => visible.has(item));
+        const target = displayed[displayed.indexOf(id) + direction];
         if (target) moveModule(id, target, direction > 0);
       }}><span aria-hidden="true">⋮⋮</span> Move</button>
     </div>;
@@ -204,7 +210,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   function movePointer(event) {
     if (!dragging || !board.current) return;
     const bounds = board.current.getBoundingClientRect();
-    setPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+    const scale = bounds.width / board.current.offsetWidth;
+    setPointer({ x: (event.clientX - bounds.left) / scale, y: (event.clientY - bounds.top) / scale });
   }
 
   function removeCable(index) {
@@ -296,8 +303,9 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
 
   return <section className="card patchbay-card">
     <div className="card-heading">
-      <div><p className="eyebrow">MODULAR RACK · AUDIO / CV / GATE</p><h2>Patchbay</h2></div>
+      <div><p className="eyebrow">{modular ? "MODULAR RACK · AUDIO / CV / GATE" : "SOUND MODULES"}</p><h2>{modular ? "Patchbay" : "Module rack"}</h2></div>
       <div className="patchbay-controls">
+        {modular && <>
         <label>Patch pattern
           <select aria-label="Patch pattern" value={selectedPreset} onChange={event => applyPreset(event.target.value)}>
             <option value="custom">Custom patch</option>
@@ -314,16 +322,22 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         </label>
         <button onClick={() => setCables(randomPatchCables(audio.patchbay.source))}>Randomize cables</button>
         <button onClick={() => onAudio(randomizeKnobs(audio))}>Randomize knobs</button>
+        </>}
+        <button aria-label="Zoom out modules" disabled={zoom <= 70} onClick={() => setZoom(value => value - 10)}>−</button>
+        <span aria-live="polite">{zoom}%</span>
+        <button aria-label="Zoom in modules" disabled={zoom >= 130} onClick={() => setZoom(value => value + 10)}>+</button>
         <button onClick={() => { saveLayout(defaultLayout); setMessage("Rack layout reset."); }}>Reset layout</button>
+        {modular && <>
         <button onClick={savePattern}>Save cable pattern</button>
         <button onClick={loadPattern}>Load cable pattern</button>
+        </>}
       </div>
     </div>
-    <p className="hint">Drag a module by its Move handle to rearrange the rack. Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only.</p>
+    <p className="hint">Drag a module by its Move handle to rearrange the rack.{modular && " Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only."}</p>
     <div className="patchbay-scroll">
-      <div className="patchbay-board" ref={board} onPointerMove={movePointer}
+      <div className="patchbay-board" ref={board} style={{ zoom: `${zoom}%` }} onPointerMove={movePointer}
         onPointerDownCapture={disconnectCableAtPointer} onScrollCapture={measurePorts}>
-        {[false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
+        {modular && [false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
           aria-hidden={!overlay} key={String(overlay)}>
           {cables.map((cable, index) => {
             const start = positions[cable.from];
@@ -346,8 +360,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         </svg>)}
         <div className="patch-rack-controls">
           <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts}
-            renderJack={renderJack} moduleProps={moduleProps} renderHandle={renderHandle} />
-          {renderControls(renderJack, moduleProps, renderHandle)}
+            renderJack={modular ? renderJack : null} moduleProps={moduleProps} renderHandle={renderHandle} />
+          {renderControls(modular ? renderJack : null, moduleProps, renderHandle)}
         </div>
       </div>
     </div>

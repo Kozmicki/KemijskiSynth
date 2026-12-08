@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { validatePatchPattern } from "../src/audio/patchbay.js";
+import { validateDrumPattern } from "../src/audio/drumPatterns.js";
 import { navigationItems } from "../src/navigation.js";
 
 const execFileAsync = promisify(execFile);
@@ -194,6 +195,26 @@ function registerHandlers() {
     const stat = await fs.stat(selected.filePaths[0]);
     if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Patch pattern must be a file smaller than 64 KB.");
     return validatePatchPattern(JSON.parse(await fs.readFile(selected.filePaths[0], "utf8")));
+  });
+  register("drums:save", async drums => {
+    const pattern = validateDrumPattern({ format: "chem-music-studio-drums", version: 1, drums });
+    const selected = await dialog.showSaveDialog(window, {
+      title: "Save drum pattern", defaultPath: "drum-pattern.json",
+      filters: [{ name: "Drum pattern", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePath) return false;
+    await fs.writeFile(selected.filePath, JSON.stringify(pattern, null, 2), "utf8");
+    return true;
+  });
+  register("drums:open", async () => {
+    const selected = await dialog.showOpenDialog(window, {
+      title: "Load drum pattern", properties: ["openFile"],
+      filters: [{ name: "Drum pattern", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePaths[0]) return null;
+    const stat = await fs.stat(selected.filePaths[0]);
+    if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Drum pattern must be a file smaller than 64 KB.");
+    return validateDrumPattern(JSON.parse(await fs.readFile(selected.filePaths[0], "utf8")));
   });
   register("audio:export", async bytes => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength < 44 || bytes.byteLength > 100 * 1024 * 1024 ||

@@ -144,8 +144,13 @@ function activeDrums(settings) {
     (activeDrumGate(settings) && hasModularAudioPath(settings.patchbay.cables, settings.patchbay.source));
 }
 
+function bassSourceAudible(settings) {
+  return hasModularAudioPath(settings.patchbay.cables, "seq.audio") &&
+    settings.sequencer.steps.slice(0, settings.sequencer.length).some(step => step.enabled);
+}
+
 function modularPatchError(settings) {
-  if (activeDrumAudio(settings)) return "";
+  if (activeDrumAudio(settings) || bassSourceAudible(settings)) return "";
   if (!hasModularAudioPath(settings.patchbay.cables, settings.patchbay.source) ||
       (!hasPatchCable(settings.patchbay.cables, "seq.gate", "env.gate") &&
         !hasPatchCable(settings.patchbay.cables, "tempo.clock", "env.gate") && !activeDrumGate(settings)) ||
@@ -372,7 +377,8 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
   return graph;
 }
 
-function createModularGraph(plan, settings, startTime, stopTime, sequence, onNote = null) {
+function createModularGraph(plan, settings, startTime, stopTime, sequence, onNote = null,
+  { musicEnabled = true, drumsEnabled = true } = {}) {
   const nodes = [];
   const keep = node => { nodes.push(node); return node; };
   const cables = settings.patchbay.cables;
@@ -444,6 +450,10 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   });
   const outputLevel = keep(new Tone.Gain(1));
   const drumBus = keep(new Tone.Gain());
+  const bassSynth = cables.some(cable => cable.from === "seq.audio")
+    ? keep(new Tone.Synth({ oscillator: { type: settings.waveform }, envelope: {
+      attack: settings.attack, decay: settings.decay, sustain: settings.sustain, release: settings.release,
+    } })) : null;
   const drums = {
     kick: keep(new Tone.MembraneSynth({ pitchDecay: 0.04, octaves: 5,
       envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 } })),
@@ -747,12 +757,22 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     "vcf2.in": extraFilters.vcf2.input, "vcf2.out": extraFilters.vcf2.output,
     "vcf3.in": extraFilters.vcf3.input, "vcf3.out": extraFilters.vcf3.output,
     "vca.in": vca, "vca.out": vcaOutput, "output.in": outputLevel, "drums.out": drumBus,
+    "seq.audio": bassSynth,
     ...Object.fromEntries(Object.entries(extraVcas).flatMap(([id, node]) =>
       [[`${id}.in`, node], [`${id}.out`, node]])),
     ...Object.fromEntries(vcaMixerChannels.map((node, index) => [`vcaMixer.ch${index + 1}.in`, node])),
     "vcaMixer.out": vcaMixer,
     ...Object.fromEntries(Object.entries(drumOutputs).map(([name, node]) => [`drums.${name}.out`, node])),
   };
+  const musicGates = [];
+  for (const id of ["vco.out", "vco2.out", "sub.out", "noise.out", "molecule.out",
+    "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out", "seq.audio"]) {
+    if (!ports[id]) continue;
+    const gate = keep(new Tone.Gain(musicEnabled ? 1 : 0));
+    ports[id].connect(gate);
+    ports[id] = gate;
+    musicGates.push(gate);
+  }
   for (const { from, to } of cables) {
     const target = to === "mixer.in" ? mixerChannels[legacyMixerChannels[from]]?.input : ports[to];
     if (ports[from] && target) ports[from].connect(target);
@@ -770,7 +790,8 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }
   const graph = {
     modular: true, nodes, master, analyser, mixer, mixerGain, mixerPan, mixerChannels, mixerMasterMeter,
-    drumOutputs, extraVcas, vcaMixerChannels, envelope, filter, filterInput, filterOutput,
+    musicEnabled, drumsEnabled, musicGates,
+    drumOutputs, bassSynth, extraVcas, vcaMixerChannels, envelope, filter, filterInput, filterOutput,
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, chorusRate, chorusWet, chorusDepthGain,
     phaser, delay, reverb, gate,
     oscillator, oscillatorGain, secondVco, secondVcoGain, extraFilters, extraLfos,
@@ -862,6 +883,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     const current = graph.settings;
     if (current.bpm === 0) return;
     const sequenceIndex = index % sequence.notes.length;
+    if (!graph.musicEnabled) { index++; return; }
     const note = current.sequencer.steps[sequenceIndex].enabled
       ? sequencerNote(current.sequencer.steps[sequenceIndex], sequenceIndex)
       : { ...sequence.notes[sequenceIndex], enabled: false };
@@ -875,6 +897,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       ? sampleControl("acid.accent", current.acid.accent, 0, 1, time, current) : 0.35;
     const velocity = Math.min(1, 0.65 * Math.max(0.12, note.strength) *
       (accented ? 1 + accentAmount : 1));
+    if (bassSynth) bassSynth.triggerAttackRelease(note.frequency, interval * 0.8, time, velocity);
     const pitchConnected = hasPatchCable(current.patchbay.cables, "seq.pitch", "vco.pitch");
     if (pitchConnected) {
       const frequency = note.frequency * vcoPitchRatio(current);
@@ -905,7 +928,8 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     }
     if (onNote) {
       Tone.getDraw().schedule(() => {
-        if (graph.settings.bpm > 0 && !graph.settings.muted && graph.outputLevel.gain.value > 0) onNote(note);
+        if (graph.musicEnabled && graph.settings.bpm > 0 && !graph.settings.muted &&
+            graph.outputLevel.gain.value > 0) onNote(note);
       }, time);
     }
     index++;
@@ -916,6 +940,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     const current = graph.settings;
     if (current.bpm === 0) return;
     const step = drumIndex++ % 16;
+    if (!graph.drumsEnabled) return;
     for (const [name, drum] of Object.entries(drums)) {
       if (!current.drums[name][step]) continue;
       if (name === "kick") drum.triggerAttackRelease("C1", 0.05, time);
@@ -942,6 +967,12 @@ function applyModularSettings(graph, settings) {
     graph.envelopeCv.triggerRelease(time);
   }
   graph.settings = settings;
+  if (graph.bassSynth) {
+    graph.bassSynth.oscillator.type = settings.waveform;
+    for (const parameter of ["attack", "decay", "sustain", "release"]) {
+      graph.bassSynth.envelope[parameter] = settings[parameter];
+    }
+  }
   for (const [index, channel] of graph.mixerChannels.entries()) {
     if (!channel) continue;
     const values = settings.mixer.channels[index];
@@ -1198,7 +1229,7 @@ export class AudioEngine {
       master: level(this.graph.mixerMasterMeter) };
   }
 
-  async play(counts, spectrum, settings, onNote = null) {
+  async play(counts, spectrum, settings, onNote = null, options = {}) {
     const generation = this.generation;
     await Tone.start();
     if (generation !== this.generation) return;
@@ -1207,12 +1238,12 @@ export class AudioEngine {
       ? { atoms: [], peaks: [], background: [] } : voicePlan(counts, spectrum);
     const sequence = settings.mode === "melody" ? melodySequence(counts, spectrum, settings) :
       settings.mode === "sequencer" || modular ? sequencerSequence(settings.sequencer) : null;
-    if (modular) {
+    if (modular && options.musicEnabled !== false) {
       const patchError = modularPatchError(settings);
       if (patchError) throw new Error(patchError);
     }
     const drumsActive = modular && activeDrums(settings);
-    if (sequence && !sequence.notes.some(note => note.enabled !== false) && !drumsActive) {
+    if (options.musicEnabled !== false && sequence && !sequence.notes.some(note => note.enabled !== false) && !drumsActive) {
       throw new Error(sequence.kind === "sequencer"
         ? "Enable at least one sequencer step."
         : "Enable IR peaks or atoms for the melody.");
@@ -1225,22 +1256,33 @@ export class AudioEngine {
       (sequence.kind !== "sequencer" || settings.synth.vco.level > 0 ||
         settings.synth.subLevel > 0 || settings.synth.noiseLevel > 0);
     const audibleModular = modular &&
-      ((hasVcoSource(settings) && vcoSourceAudible(settings)) ||
+      (bassSourceAudible(settings) || (hasVcoSource(settings) && vcoSourceAudible(settings)) ||
         (hasMoleculeSource(settings) && moleculeSourceAudible(plan, settings)));
-    if (!audibleVoices && !audibleSequence && !audibleModular && !drumsActive) {
+    if (options.musicEnabled !== false && !audibleVoices && !audibleSequence && !audibleModular && !drumsActive) {
       throw new Error("No audio voices enabled. Select atoms or a valid IR spectrum.");
     }
     this.stop();
     const currentGeneration = this.generation;
     const onCurrentNote = note => { if (currentGeneration === this.generation) onNote?.(note); };
     this.graph = modular
-      ? createModularGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote)
+      ? createModularGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote, options)
       : createGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote);
   }
 
   update(settings) {
     if (this.graph) applySettings(this.graph, settings);
     if (this.previewGraph) applySettings(this.previewGraph, settings);
+  }
+
+  setMusicEnabled(enabled) {
+    if (!this.graph?.modular) throw new Error("Independent playback requires a modular graph.");
+    this.graph.musicEnabled = enabled;
+    for (const gate of this.graph.musicGates) gate.gain.rampTo(enabled ? 1 : 0, 0.01);
+  }
+
+  setDrumsEnabled(enabled) {
+    if (!this.graph?.modular) throw new Error("Independent playback requires a modular graph.");
+    this.graph.drumsEnabled = enabled;
   }
 
   stop() {
@@ -1306,7 +1348,7 @@ export class AudioEngine {
       (sequence.kind !== "sequencer" || settings.synth.vco.level > 0 ||
         settings.synth.subLevel > 0 || settings.synth.noiseLevel > 0);
     const audibleModular = modular &&
-      ((hasVcoSource(settings) && vcoSourceAudible(settings)) ||
+      (bassSourceAudible(settings) || (hasVcoSource(settings) && vcoSourceAudible(settings)) ||
         (hasMoleculeSource(settings) && moleculeSourceAudible(plan, settings)));
     if (!audibleVoices && !audibleSequence && !audibleModular && !drumsActive) {
       throw new Error("No audio voices enabled for export.");

@@ -12,7 +12,7 @@ import Library from "./components/Library.js";
 import { parseFormula, formatFormula } from "./chemistry/formulas.js";
 import { validateProject } from "./chemistry/projects.js";
 import { AudioEngine, initialAudioSettings } from "./audio/audioEngine.js";
-import { randomPatchCables } from "./audio/patchbay.js";
+import { defaultPatchCables } from "./audio/patchbay.js";
 import { randomizeKnobs } from "./audio/randomizeKnobs.js";
 import { navigationItems } from "./navigation.js";
 
@@ -32,10 +32,11 @@ export default function App() {
     const initial = structuredClone(initialAudioSettings);
     initial.mode = "modular";
     initial.patchbay.source = defaultPatchSource;
-    initial.patchbay.cables = randomPatchCables(initial.patchbay.source);
+    initial.patchbay.cables = defaultPatchCables(initial.patchbay.source);
     return randomizeKnobs(initial);
   });
   const [playback, setPlayback] = useState("stopped");
+  const [drumsPlaying, setDrumsPlaying] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [currentNote, setCurrentNote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -75,6 +76,7 @@ export default function App() {
     playToken.current++;
     engine.current.stop();
     setPlayback(state);
+    setDrumsPlaying(false);
     setCurrentNote(null);
   }
 
@@ -209,7 +211,12 @@ export default function App() {
     const token = ++playToken.current;
     setBusy(true);
     try {
-      await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote);
+      if (audio.mode === "modular" && drumsPlaying && engine.current.graph?.modular) {
+        engine.current.setMusicEnabled(true);
+      } else {
+        await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
+          { drumsEnabled: drumsPlaying });
+      }
       if (token !== playToken.current) { engine.current.stop(); return; }
       setPlayback("playing");
       report("Playing active layers.");
@@ -243,7 +250,7 @@ export default function App() {
     next.patchbay.source = defaultPatchSource;
     next.mode = preferences.newProjectMode === "current" ? audio.mode : preferences.newProjectMode;
     if (next.mode === "modular") {
-      next.patchbay.cables = randomPatchCables(next.patchbay.source);
+      next.patchbay.cables = defaultPatchCables(next.patchbay.source);
       setAudio(randomizeKnobs(next));
     } else {
       setAudio(next);
@@ -293,8 +300,39 @@ export default function App() {
 
   function togglePlayback() {
     if (busy || loadingSpectrum) return;
-    if (playback === "playing") { stopAll(); report("Audio stopped."); }
+    if (playback === "playing") {
+      if (audio.mode === "modular" && drumsPlaying && engine.current.graph?.modular) {
+        engine.current.setMusicEnabled(false);
+        setPlayback("stopped");
+        setCurrentNote(null);
+      } else stopAll();
+      report("Audio stopped.");
+    }
     else play();
+  }
+
+  async function toggleDrums() {
+    if (busy || loadingSpectrum || audio.mode !== "modular") return;
+    if (drumsPlaying) {
+      if (playback === "playing") {
+        engine.current.setDrumsEnabled(false);
+        setDrumsPlaying(false);
+      } else stopAll();
+      return;
+    }
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    const token = ++playToken.current;
+    setBusy(true);
+    try {
+      if (engine.current.graph?.modular) engine.current.setDrumsEnabled(true);
+      else await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
+        { musicEnabled: false, drumsEnabled: true });
+      if (token !== playToken.current) { engine.current.stop(); return; }
+      setDrumsPlaying(true);
+      report("Drums playing.");
+    } catch (exception) {
+      if (token === playToken.current) fail(exception);
+    } finally { setBusy(false); }
   }
 
   async function changePreferences(next) {
@@ -319,7 +357,8 @@ export default function App() {
             <button onClick={() => setPage("library")}>Explore spectra ↗</button></div>
           <div className="two-columns">{editor}{info}</div>
           <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts}
-            currentNote={currentNote} getMixerLevels={() => engine.current.mixerLevels()} />
+            currentNote={currentNote} getMixerLevels={() => engine.current.mixerLevels()}
+            drumsPlaying={drumsPlaying} onToggleDrums={toggleDrums} busy={busy || loadingSpectrum} />
           {spectrum && <SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />}
         </>}
         {page === "elements" && <><PeriodicTable counts={parsed.counts} selected={selectedElement} currentNote={currentNote} onElement={chooseElement} />{editor}</>}

@@ -7,7 +7,32 @@ import { initialAudioSettings } from "../src/audio/audioEngine.js";
 import { randomizeKnobs } from "../src/audio/randomizeKnobs.js";
 import { validateProject } from "../src/chemistry/projects.js";
 import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } from "../src/audio/melody.js";
-import { hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
+import { drumPatterns, validateDrumPattern } from "../src/audio/drumPatterns.js";
+import { defaultPatchCables, hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
+
+test("default mixer routing keeps bass, drums and modular voices separate", () => {
+  for (const random of [() => 0, () => 1]) {
+    const cables = defaultPatchCables("both", random);
+    for (const [from, to] of [["vca.out", "mixer.ch1.in"], ["molecule.atoms.out", "mixer.ch2.in"],
+      ["molecule.peaks.out", "mixer.ch3.in"], ["molecule.background.out", "mixer.ch4.in"],
+      ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
+      assert.ok(hasPatchCable(cables, from, to), `${from} → ${to}`);
+    }
+    assert.ok(hasModularAudioPath(cables, "drums.out"));
+    assert.ok(hasModularAudioPath(cables, "seq.audio"));
+    assert.deepEqual(validatePatchCables(cables), cables);
+  }
+});
+
+test("drum patterns validate four 16-step boolean tracks", () => {
+  const saved = { format: "chem-music-studio-drums", version: 1, drums: drumPatterns[1].drums };
+  assert.deepEqual(validateDrumPattern(saved), saved);
+  const invalid = structuredClone(saved);
+  invalid.drums.kick[0] = 1;
+  assert.throws(() => validateDrumPattern(invalid), /Invalid 16-step drum pattern/);
+  invalid.drums.kick = [true];
+  assert.throws(() => validateDrumPattern(invalid), /Invalid 16-step drum pattern/);
+});
 
 test("svih 118 elemenata i H = C4 prema zadanoj formuli", () => {
   assert.equal(elements.length, 118);
