@@ -139,7 +139,21 @@ nav { display: grid; gap: 5px; }
 .patchbay-board { position: relative; min-width: 930px; }
 .patch-mix-engine { position: relative; z-index: 2; padding: 10px 8px; }
 .patch-mix-engine .layer-card .patch-port-row { margin-top: 16px; padding-top: 8px; border-top: 1px solid #39465e; height: 34px; }
-.patch-rack-controls { position: relative; z-index: 2; display: grid; gap: 18px; padding: 10px 8px; }
+.patch-rack-controls { position: relative; z-index: 2; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; padding: 10px 8px; }
+.patch-rack-controls > * { grid-column: 1 / -1; min-width: 0; }
+.patch-rack-controls > .patch-module-tempo { grid-column: 1; }
+.patch-rack-controls > .patch-module-mixer { grid-column: 2; }
+.patch-rack-controls .synth-voice-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.patch-rack-controls .synth-envelope-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.patch-rack-controls .module-control-grid, .patch-rack-controls .fx-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: start;
+}
+.patch-rack-controls .patch-module-lfo, .patch-rack-controls .patch-module-vca,
+.patch-rack-controls .patch-module-eq { grid-column-start: 1; }
+.patch-rack-controls .module-control-panel.patch-module, .patch-rack-controls .fx-card.patch-module { padding: 10px; }
+.patch-rack-controls .patch-module-vcamixer { grid-column: span 2; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; align-content: start; }
+.patch-module-vcamixer > strong, .patch-module-vcamixer > .rack-jacks { grid-column: 1 / -1; }
 .drum-row { display: grid; grid-template-columns: 85px 76px minmax(0, 1fr) 130px; align-items: center; gap: 8px; margin: 8px 0; }
 .drum-row .rack-jacks { display: block; margin: 0; padding: 0; border: 0; }
 .drum-steps { display: grid; grid-template-columns: repeat(16, minmax(28px, 1fr)); gap: 3px; }

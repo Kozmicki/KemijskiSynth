@@ -817,6 +817,26 @@ try {
   assert.equal(await page.locator(".mixer-strip").count(), 9);
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "1");
   assert.equal(await page.getByRole("heading", { name: "8-channel mixer" }).count(), 1);
+  const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: originalViewport.height });
+    const layout = await page.evaluate(() => {
+      const bounds = name => document.querySelector(`.patch-module-${name}`).getBoundingClientRect();
+      const groups = [["vco", "vco2"], ["lfo", "lfo2", "lfo3"],
+        ["vcf", "vcf2", "vcf3"], ["vca", "vca2", "vca3"]];
+      return groups.map(group => group.map(name => {
+        const rect = bounds(name);
+        return { x: rect.x, y: rect.y, right: rect.right, width: rect.width };
+      }));
+    });
+    for (const group of layout) {
+      assert.ok(group.every((rect, index) => !index ||
+        (Math.abs(rect.y - group[0].y) < 1 && rect.x >= group[index - 1].right)),
+      `Modules should be grouped side by side at ${width}px: ${JSON.stringify(group)}`);
+      assert.ok(group.every(rect => rect.width < 400), `Compact modules at ${width}px: ${JSON.stringify(group)}`);
+    }
+  }
+  await page.setViewportSize(originalViewport);
   for (const [module, ports] of [["vca2", ["in", "out", "level"]],
     ["vca3", ["in", "out", "level"]],
     ["vcaMixer", ["ch1.in", "ch1.level", "ch2.in", "ch2.level", "ch3.in", "ch3.level", "ch4.in", "ch4.level", "out"]]]) {
@@ -917,6 +937,14 @@ try {
   assert.equal(new Set(Object.values(signalColors).map(({ jack }) => jack)).size, 3, JSON.stringify(signalColors));
   const cableOnRack = page.locator('.patch-cable-hit[aria-label="Disconnect LFO CV out to VCF Cutoff CV"]');
   await cableOnRack.waitFor();
+  const cableCount = await page.locator(".patch-cable-list button").count();
+  await page.evaluate(() => {
+    const path = document.querySelector(".patch-cable-hit");
+    const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+    document.querySelector(".patch-module-vco .knob-input").dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, clientX: point.x, clientY: point.y }));
+  });
+  assert.equal(await page.locator(".patch-cable-list button").count(), cableCount);
   await cableOnRack.scrollIntoViewIfNeeded();
   const cablePoint = await cableOnRack.evaluate(path => {
     const point = path.getPointAtLength(path.getTotalLength() * 0.75);
@@ -1080,6 +1108,7 @@ try {
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByText(modularProject.spectrumId ? "Spectrum loaded: Acetone." : "Project opened.").waitFor();
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();

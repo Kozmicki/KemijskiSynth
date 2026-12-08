@@ -79,7 +79,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   }
 
   function disconnectCableAtPointer(event) {
-    if (event.target instanceof Element && event.target.closest(".patch-jack")) return;
+    if (event.target instanceof Element && event.target.closest("button, input, select, label")) return;
     const paths = board.current?.querySelectorAll(".patch-cable-hit") || [];
     for (const [index, path] of [...paths].entries()) {
       const matrix = path.getScreenCTM();

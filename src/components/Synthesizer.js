@@ -160,6 +160,22 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           </div>
           {jacks(renderJack, ["vco.out", "vco.pitch", "vco.octave", "vco.semitone", "vco.fine", "vco.level", "vco.pulseWidth", "vco.portamento"])}
         </section>
+        {renderJack && <section className="module-control-panel patch-module patch-module-vco2">
+          <div className="module-control-heading"><h3>VCO 2</h3>
+            <label>Waveform <select aria-label="VCO 2 waveform" value={audio.modules.vco2.waveform}
+              onChange={event => setModule("vco2", "waveform", event.target.value)}>
+              {["sine", "triangle", "square", "sawtooth", "pulse"].map(type => <option key={type} value={type}>{type}</option>)}
+            </select></label>
+          </div>
+          <div className="knob-grid">
+            {[["octave", "Octave", -3, 3, 1], ["semitone", "Semitone", -12, 12, 1],
+              ["fine", "Fine tune", -100, 100, 1], ["level", "VCO 2 level", 0, 1, 0.01],
+              ["pulseWidth", "Pulse width", 0.05, 0.95, 0.01]].map(([key, label, min, max, step]) =>
+              <Knob key={key} label={label} value={audio.modules.vco2[key]} defaultValue={initialAudioSettings.modules.vco2[key]}
+                min={min} max={max} step={step} onChange={value => setModule("vco2", key, value)} />)}
+          </div>
+          {jacks(renderJack, ["vco2.out", "vco2.pitch", "vco2.octave", "vco2.semitone", "vco2.fine", "vco2.level", "vco2.pulseWidth"])}
+        </section>}
         <section className={`module-control-panel${renderJack ? " patch-module patch-module-sub" : ""}`}>
           <div className="module-control-heading"><h3>SUB</h3></div>
           <div className="knob-grid">
@@ -205,22 +221,6 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           </div>
           {jacks(renderJack, ["lfo.cv", "lfo.rate", "lfo.depth"])}
         </section>
-        {renderJack && <section className="module-control-panel patch-module patch-module-vco2">
-          <div className="module-control-heading"><h3>VCO 2</h3>
-            <label>Waveform <select aria-label="VCO 2 waveform" value={audio.modules.vco2.waveform}
-              onChange={event => setModule("vco2", "waveform", event.target.value)}>
-              {["sine", "triangle", "square", "sawtooth", "pulse"].map(type => <option key={type} value={type}>{type}</option>)}
-            </select></label>
-          </div>
-          <div className="knob-grid">
-            {[["octave", "Octave", -3, 3, 1], ["semitone", "Semitone", -12, 12, 1],
-              ["fine", "Fine tune", -100, 100, 1], ["level", "VCO 2 level", 0, 1, 0.01],
-              ["pulseWidth", "Pulse width", 0.05, 0.95, 0.01]].map(([key, label, min, max, step]) =>
-              <Knob key={key} label={label} value={audio.modules.vco2[key]} defaultValue={initialAudioSettings.modules.vco2[key]}
-                min={min} max={max} step={step} onChange={value => setModule("vco2", key, value)} />)}
-          </div>
-          {jacks(renderJack, ["vco2.out", "vco2.pitch", "vco2.octave", "vco2.semitone", "vco2.fine", "vco2.level", "vco2.pulseWidth"])}
-        </section>}
         {renderJack && ["lfo2", "lfo3"].map(id => <section key={id} className={`module-control-panel patch-module patch-module-${id}`}>
           <div className="module-control-heading"><h3>{id.toUpperCase()}</h3>
             <label className="toggle-title"><input type="checkbox" checked={audio.modules[id].enabled}
