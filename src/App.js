@@ -312,11 +312,7 @@ export default function App() {
   function togglePlayback() {
     if (busy || loadingSpectrum) return;
     if (playback === "playing") {
-      if (audio.mode === "modular" && drumsPlaying && engine.current.graph?.modular) {
-        engine.current.setMusicEnabled(false);
-        setPlayback("stopped");
-        setCurrentNote(null);
-      } else stopAll();
+      stopAll();
       report("Audio stopped.");
     }
     else play();

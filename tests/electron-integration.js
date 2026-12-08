@@ -61,9 +61,8 @@ try {
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.locator(".patch-cable-hit").count() > 0);
   for (const [from, to] of [["vco.out", "vcaMixer.ch1.in"], ["vca.out", "mixer.ch1.in"],
-    ["molecule.atoms.out", "mixer.ch2.in"], ["molecule.peaks.out", "mixer.ch3.in"],
-    ["molecule.background.out", "mixer.ch4.in"], ["drums.out", "mixer.ch5.in"],
-    ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"],
+    ["molecule.out", "vcaMixer.ch4.in"], ["drums.out", "mixer.ch3.in"],
+    ["seq.audio", "mixer.ch2.in"], ["mixer.out", "output.in"],
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
@@ -93,8 +92,8 @@ try {
     await page.waitForFunction(expected => {
       const board = document.querySelector(".patchbay-board");
       const scale = board.getBoundingClientRect().width / board.offsetWidth;
-      const port = board.querySelector('[data-port="molecule.atoms.out"]').getBoundingClientRect();
-      const cable = board.querySelector('.patch-cable-hit[data-from="molecule.atoms.out"]');
+      const port = board.querySelector('[data-port="vco.out"]').getBoundingClientRect();
+      const cable = board.querySelector('.patch-cable-hit[data-from="vco.out"]');
       if (!cable) return false;
       const point = cable.getPointAtLength(0).matrixTransform(cable.getScreenCTM());
       return Math.abs(scale - expected) < 0.01 &&
@@ -134,27 +133,26 @@ try {
   assert.equal(await page.locator(".drum-step.playing").count(), 0);
   await tempoKnob.fill("500");
   await page.waitForFunction(() => document.querySelectorAll(".drum-step.playing").length === 5);
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 3 signal level"]').getAttribute("aria-valuenow")) > 0,
     null, { timeout: 10000 });
-  assert.equal(await page.getByLabel("Channel 6 signal level").getAttribute("aria-valuenow"), "0.00");
-  await page.getByLabel("Channel 5 level", { exact: true }).fill("0");
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) === 0,
+  assert.equal(await page.getByLabel("Channel 2 signal level").getAttribute("aria-valuenow"), "0.00");
+  await page.getByLabel("Channel 3 level", { exact: true }).fill("0");
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 3 signal level"]').getAttribute("aria-valuenow")) === 0,
     null, { timeout: 10000 });
-  await page.getByLabel("Channel 5 level", { exact: true }).fill("1");
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
+  await page.getByLabel("Channel 3 level", { exact: true }).fill("1");
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 3 signal level"]').getAttribute("aria-valuenow")) > 0,
     null, { timeout: 10000 });
   await page.locator(".transport").getByRole("button", { name: /Play/ }).first().click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 6 signal level"]').getAttribute("aria-valuenow")) > 0,
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 2 signal level"]').getAttribute("aria-valuenow")) > 0,
     null, { timeout: 10000 });
   await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
-  await page.getByRole("button", { name: "Stop drums" }).waitFor();
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 6 signal level"]').getAttribute("aria-valuenow")) === 0,
-    null, { timeout: 10000 });
-  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
-    null, { timeout: 10000 });
+  await page.getByRole("button", { name: "Play drums" }).waitFor();
+  assert.equal(await page.locator(".drum-step.playing").count(), 0);
   await page.locator(".transport").getByRole("button", { name: /Play/ }).first().click();
   await page.getByText("PLAYING", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Play drums" }).click();
+  await page.getByRole("button", { name: "Stop drums" }).waitFor();
   await page.getByRole("button", { name: "Stop drums" }).click();
   assert.equal(await page.getByText("PLAYING", { exact: true }).count(), 1);
   assert.equal(await page.locator(".drum-step.playing").count(), 0);
@@ -302,9 +300,9 @@ try {
   assert.ok(beforePosition.x !== afterPosition.x || beforePosition.y !== afterPosition.y);
   await page.waitForFunction(() => {
     const board = document.querySelector(".patchbay-board");
-    const port = board.querySelector('[data-port="molecule.atoms.out"]').getBoundingClientRect();
+    const port = board.querySelector('[data-port="vco.out"]').getBoundingClientRect();
     const bounds = board.getBoundingClientRect();
-    const cable = board.querySelector('.patch-cable-hit[data-from="molecule.atoms.out"]');
+    const cable = board.querySelector('.patch-cable-hit[data-from="vco.out"]');
     const point = cable.getPointAtLength(0);
     return Math.abs(point.x - (port.left + port.width / 2 - bounds.left)) < 1 &&
       Math.abs(point.y - (port.top + port.height / 2 - bounds.top)) < 1;
@@ -403,9 +401,25 @@ try {
   await page.getByRole("button", { name: /Studio/ }).first().click();
   const results = await page.evaluate(async () => {
     const { AudioEngine, initialAudioSettings } = await import("/src/audio/audioEngine.js");
+    const { randomPatchCables } = await import("/src/audio/patchbay.js");
     const spectrum = await window.kemijski.analyzeSpectrum("nist:aceton.jdx");
     const engine = new AudioEngine();
     const results = {};
+    const randomMix = structuredClone(initialAudioSettings);
+    randomMix.mode = "modular";
+    randomMix.bpm = 300;
+    randomMix.sequencer.length = 8;
+    randomMix.patchbay.source = "molecule";
+    randomMix.patchbay.cables = randomPatchCables("molecule", () => 1);
+    randomMix.drums.kick[0] = true;
+    results.randomMixChannels = [];
+    for (let channel = 0; channel < 3; channel++) {
+      randomMix.mixer.channels.forEach((item, index) => { item.level = index === channel ? 1 : 0; });
+      const wav = await engine.exportWav({ H: 2, O: 1 }, null, randomMix);
+      results.randomMixChannels.push(wav.slice(44).some(Boolean));
+    }
+    randomMix.mixer.channels.forEach(item => { item.level = 0; });
+    results.randomMixSilent = !(await engine.exportWav({ H: 2, O: 1 }, null, randomMix)).slice(44).some(Boolean);
     for (const layer of ["atoms", "peaks", "background"]) {
       const settings = structuredClone(initialAudioSettings);
       settings.duration = 1;
@@ -1018,6 +1032,8 @@ try {
   for (const [connection, difference] of Object.entries(results.newModules)) {
     assert.ok(difference > 1, `${connection}: ${difference}`);
   }
+  assert.deepEqual(results.randomMixChannels, [true, true, true]);
+  assert.ok(results.randomMixSilent);
   for (const [name, result] of Object.entries(results.drums)) {
     assert.ok(result.nonzero, `${name} output`);
     assert.equal(result.length, 44 + 44100 * 2 * 2 * 0.8, `${name} duration`);
@@ -1417,6 +1433,10 @@ try {
   await page.getByRole("button", { name: "Randomize cables" }).click();
   const randomized = await snapshot();
   assert.deepEqual(withoutCables(randomized), withoutCables(baseline));
+  for (const [from, to] of [["molecule.out", "vcaMixer.ch4.in"], ["vca.out", "mixer.ch1.in"],
+    ["seq.audio", "mixer.ch2.in"], ["drums.out", "mixer.ch3.in"], ["mixer.out", "output.in"]]) {
+    assert.ok(randomized.audio.patchbay.cables.some(cable => cable.from === from && cable.to === to));
+  }
   await page.getByRole("button", { name: "Save cable pattern" }).click();
   await page.getByText("Cable pattern saved.").waitFor();
   const savedPattern = JSON.parse(await readFile(patchPath, "utf8"));
@@ -1597,9 +1617,8 @@ try {
   assert.equal(newModularProject.audio.patchbay.source, "both");
   assert.ok(newModularProject.audio.patchbay.cables.length > 0);
   for (const [from, to] of [["vco.out", "vcaMixer.ch1.in"], ["vca.out", "mixer.ch1.in"],
-    ["molecule.atoms.out", "mixer.ch2.in"], ["molecule.peaks.out", "mixer.ch3.in"],
-    ["molecule.background.out", "mixer.ch4.in"], ["drums.out", "mixer.ch5.in"],
-    ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"],
+    ["molecule.out", "vcaMixer.ch4.in"], ["drums.out", "mixer.ch3.in"],
+    ["seq.audio", "mixer.ch2.in"], ["mixer.out", "output.in"],
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.ok(newModularProject.audio.patchbay.cables.some(cable => cable.from === from && cable.to === to));
   }
@@ -1608,7 +1627,7 @@ try {
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
   await page.getByLabel("Play mode").selectOption("modular");
-  for (const [from, to] of [["drums.out", "mixer.ch5.in"], ["mixer.out", "output.in"]]) {
+  for (const [from, to] of [["drums.out", "mixer.ch3.in"], ["mixer.out", "output.in"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");

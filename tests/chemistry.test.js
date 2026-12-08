@@ -10,20 +10,6 @@ import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } 
 import { drumPatterns, validateDrumPattern } from "../src/audio/drumPatterns.js";
 import { defaultPatchCables, hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
 
-test("default mixer routing keeps bass, drums and modular voices separate", () => {
-  for (const random of [() => 0, () => 1]) {
-    const cables = defaultPatchCables("both", random);
-    for (const [from, to] of [["vca.out", "mixer.ch1.in"], ["molecule.atoms.out", "mixer.ch2.in"],
-      ["molecule.peaks.out", "mixer.ch3.in"], ["molecule.background.out", "mixer.ch4.in"],
-      ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
-      assert.ok(hasPatchCable(cables, from, to), `${from} → ${to}`);
-    }
-    assert.ok(hasModularAudioPath(cables, "drums.out"));
-    assert.ok(hasModularAudioPath(cables, "seq.audio"));
-    assert.deepEqual(validatePatchCables(cables), cables);
-  }
-});
-
 test("drum patterns preserve accents and migrate version 1", () => {
   const saved = { format: "chem-music-studio-drums", version: 1, drums: drumPatterns[1].drums };
   const upgraded = validateDrumPattern(saved);
@@ -337,9 +323,19 @@ test("randomizing keeps CV-connected controls at their saved base values", () =>
 
 test("random cable patterns have valid source paths and mandatory gate and pitch", () => {
   for (const source of ["vco", "molecule", "both"]) {
-    for (let i = 0; i < 200; i++) {
-      const cables = randomPatchCables(source);
+    for (const cables of [defaultPatchCables(source, () => 0), defaultPatchCables(source, () => 1),
+      ...Array.from({ length: 200 }, () => randomPatchCables(source))]) {
       assert.deepEqual(validatePatchCables(cables), cables);
+      for (const [from, to] of [["molecule.out", "vcaMixer.ch4.in"], ["vcaMixer.out", "env.in"],
+        ["env.out", "vcf.in"], ["vca.out", "mixer.ch1.in"], ["seq.audio", "mixer.ch2.in"],
+        ["drums.out", "mixer.ch3.in"], ["mixer.out", "output.in"]]) {
+        assert.ok(hasPatchCable(cables, from, to), `${source}: ${from} → ${to}`);
+      }
+      assert.deepEqual(cables.filter(cable => cable.to === "output.in"),
+        [{ from: "mixer.out", to: "output.in" }]);
+      assert.ok(hasModularAudioPath(cables, "molecule.out"));
+      assert.ok(hasModularAudioPath(cables, "seq.audio"));
+      assert.ok(hasModularAudioPath(cables, "drums.out"));
       assert.ok(hasModularAudioPath(cables, source));
       if (source === "both") {
         assert.ok(hasModularAudioPath(cables, "vco"));

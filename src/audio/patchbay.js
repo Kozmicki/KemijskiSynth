@@ -314,18 +314,25 @@ export function randomPatchCables(source, random = Math.random) {
   if (!["vco", "molecule", "both"].includes(source)) throw new Error("Invalid patch source.");
   const cables = [];
   if (source !== "molecule") {
-    cables.push(extraCable("vco.out", "mixer.in"));
-    if (random() < 0.5) cables.push(extraCable("sub.out", "mixer.in"));
-    if (random() < 0.5) cables.push(extraCable("noise.out", "mixer.in"));
+    cables.push(extraCable("vco.out", "vcaMixer.ch1.in"));
+    if (random() < 0.5) cables.push(extraCable("sub.out", "vcaMixer.ch2.in"));
+    if (random() < 0.5) cables.push(extraCable("noise.out", "vcaMixer.ch3.in"));
   }
-  if (source !== "vco") {
-    for (const id of moleculeSourceIds) cables.push(extraCable(id, "mixer.in"));
-  }
-  cables.push(extraCable("mixer.out", "env.in"), extraCable("vca.out", "output.in"),
+  cables.push(extraCable("molecule.out", "vcaMixer.ch4.in"),
+    extraCable("vcaMixer.out", "env.in"), extraCable("vca.out", "mixer.ch1.in"),
+    extraCable("seq.audio", "mixer.ch2.in"), extraCable("drums.out", "mixer.ch3.in"),
+    extraCable("mixer.out", "output.in"),
     extraCable("seq.gate", "env.gate"));
   if (source !== "molecule") cables.push(extraCable("seq.pitch", "vco.pitch"));
-  if (random() < 0.5) cables.push(extraCable("env.out", "vcf.in"), extraCable("vcf.out", "vca.in"));
-  else cables.push(extraCable("env.out", "vca.in"));
+  cables.push(extraCable("env.out", "vcf.in"));
+  let filterOutput = "vcf.out";
+  for (const id of ["vcf2", "vcf3"]) {
+    if (random() < 0.5) {
+      cables.push(extraCable(filterOutput, `${id}.in`));
+      filterOutput = `${id}.out`;
+    }
+  }
+  cables.push(extraCable(filterOutput, "vca.in"));
   for (const connection of allowedConnections) {
     const [from, to] = connection.split(">");
     if ((from === "lfo.cv" || from === "env.cv") && random() < 0.08 && cables.length < 32) {
@@ -336,26 +343,7 @@ export function randomPatchCables(source, random = Math.random) {
 }
 
 export function defaultPatchCables(source, random = Math.random) {
-  const randomized = randomPatchCables(source, random);
-  const cables = [
-    ...(source !== "molecule" ? [
-      extraCable("vco.out", "vcaMixer.ch1.in"),
-      extraCable("sub.out", "vcaMixer.ch2.in"),
-      extraCable("noise.out", "vcaMixer.ch3.in"),
-    ] : []),
-    ...(source !== "vco" ? moleculeSourceIds.map((id, index) =>
-      extraCable(id, `mixer.ch${index + 2}.in`)) : []),
-    extraCable("vcaMixer.out", "env.in"),
-    ...randomized.filter(cable => cable.from === "env.out" || cable.from === "vcf.out"),
-    extraCable("vca.out", "mixer.ch1.in"),
-    extraCable("drums.out", "mixer.ch5.in"),
-    extraCable("seq.audio", "mixer.ch6.in"),
-    extraCable("mixer.out", "output.in"),
-    extraCable("seq.gate", "env.gate"),
-    ...(source !== "molecule" ? [extraCable("seq.pitch", "vco.pitch")] : []),
-  ];
-  const modulation = randomized.filter(cable => cable.from === "lfo.cv" || cable.from === "env.cv");
-  return validatePatchCables([...cables, ...modulation.slice(0, 32 - cables.length)]);
+  return randomPatchCables(source, random);
 }
 
 export function validatePatchPattern(pattern) {

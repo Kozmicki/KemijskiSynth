@@ -27,9 +27,8 @@ try {
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
-  for (const [from, to] of [["vca.out", "mixer.ch1.in"], ["molecule.atoms.out", "mixer.ch2.in"],
-    ["molecule.peaks.out", "mixer.ch3.in"], ["molecule.background.out", "mixer.ch4.in"],
-    ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
+  for (const [from, to] of [["vca.out", "mixer.ch1.in"], ["molecule.out", "vcaMixer.ch4.in"],
+    ["drums.out", "mixer.ch3.in"], ["seq.audio", "mixer.ch2.in"], ["mixer.out", "output.in"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
   await page.getByLabel("Drum pattern").selectOption("four-floor");
