@@ -47,9 +47,14 @@ try {
     assert.ok(nativeMenu.includes(label), `File menu missing ${label}`);
   }
   assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
-  assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.locator(".patch-cable-hit").count() > 0);
+  for (const [from, to] of [["vco.out", "mixer.in"], ["molecule.atoms.out", "mixer.in"],
+    ["molecule.peaks.out", "mixer.in"], ["molecule.background.out", "mixer.in"],
+    ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
+    assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
+  }
   const rackIds = await page.locator("[data-rack-id]").evaluateAll(nodes => nodes.map(node => node.dataset.rackId));
   assert.equal(new Set(rackIds).size, rackIds.length);
   assert.equal(rackIds.length, 33);
@@ -1179,8 +1184,12 @@ try {
   await rackOctave.focus();
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
-  await page.getByLabel("Kick step 1", { exact: true }).click();
-  assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  const kickStep = page.getByLabel("Kick step 1", { exact: true });
+  const kickWasEnabled = (await kickStep.getAttribute("aria-pressed")) === "true";
+  await kickStep.click();
+  assert.equal(await kickStep.getAttribute("aria-pressed"), String(!kickWasEnabled));
+  if (kickWasEnabled) await kickStep.click();
+  assert.equal(await kickStep.getAttribute("aria-pressed"), "true");
   const channelFader = page.getByLabel("Channel 8 level", { exact: true });
   await channelFader.focus();
   await channelFader.press("Home");
@@ -1230,6 +1239,7 @@ try {
     cable.from === "env.cv" && cable.to === "env.attack"));
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.getByText(modularProject.spectrumId ? "Spectrum loaded: Acetone." : "Project opened.").waitFor();
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
@@ -1252,8 +1262,13 @@ try {
   const newModularProject = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(newModularProject.formula, "H2O");
   assert.equal(newModularProject.moleculeName, "Water");
-  assert.equal(newModularProject.audio.patchbay.source, "molecule");
+  assert.equal(newModularProject.audio.patchbay.source, "both");
   assert.ok(newModularProject.audio.patchbay.cables.length > 0);
+  for (const [from, to] of [["vco.out", "mixer.in"], ["molecule.atoms.out", "mixer.in"],
+    ["molecule.peaks.out", "mixer.in"], ["molecule.background.out", "mixer.in"],
+    ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
+    assert.ok(newModularProject.audio.patchbay.cables.some(cable => cable.from === from && cable.to === to));
+  }
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {
   if (app) await app.close();

@@ -18,6 +18,7 @@ import { navigationItems } from "./navigation.js";
 
 const titles = Object.fromEntries(navigationItems.map(([id, , title]) => [id, title]));
 const api = window.kemijski;
+const defaultPatchSource = "both";
 
 export default function App() {
   const [page, setPage] = useState("studio");
@@ -30,7 +31,7 @@ export default function App() {
   const [audio, setAudio] = useState(() => {
     const initial = structuredClone(initialAudioSettings);
     initial.mode = "modular";
-    initial.patchbay.source = "molecule";
+    initial.patchbay.source = defaultPatchSource;
     initial.patchbay.cables = randomPatchCables(initial.patchbay.source);
     return randomizeKnobs(initial);
   });
@@ -239,7 +240,7 @@ export default function App() {
     setSpectrum(null);
     setLoadingSpectrum(false);
     const next = structuredClone(initialAudioSettings);
-    next.patchbay.source = "molecule";
+    next.patchbay.source = defaultPatchSource;
     next.mode = preferences.newProjectMode === "current" ? audio.mode : preferences.newProjectMode;
     if (next.mode === "modular") {
       next.patchbay.cables = randomPatchCables(next.patchbay.source);

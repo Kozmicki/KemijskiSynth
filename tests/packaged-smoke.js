@@ -26,6 +26,10 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  assert.equal(await page.getByLabel("Modular source").inputValue(), "both");
+  for (const from of ["vco.out", "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"]) {
+    assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="mixer.in"]`).count(), 1);
+  }
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [850, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: originalViewport.height });
