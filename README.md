@@ -31,7 +31,7 @@ The **Acid preset** selects melody mode, a sawtooth, resonant low-pass and disto
 
 The modular patchbay places jacks alongside the controls for VCO, SUB, NOISE, LFO, sequencer, ADSR, filters, VCAs, EQ, effects, output and Mix Engine layers. Gate is green like the Atomic layer, CV is purple like IR peaks, and audio is orange like IR background; each cable and compatible jack share the same color. Double-click any knob to reset it. Drag an output to a compatible input, or click the output then the input; click a cable itself or its entry below the rack to disconnect it. Select VCO, molecule or both as the source. Molecular layer outputs include their own volume and pan; `MOLECULE All layers out` supplies the sum.
 
-The compact rack groups oscillators, LFOs, filters, amplifiers and effects together. Its modules reflow with the available width; the mixer scrolls horizontally when needed.
+The compact rack groups oscillators, LFOs, filters, amplifiers and effects together. Modules in each row share the height of the tallest module. The rack reflows with the available width; the mixer scrolls horizontally when needed.
 
 The rack also has VCO 2, LFO 2 and 3, and VCF 2 and 3. VCO 2 can be patched to the mixer and driven by the sequencer; the extra filters can be used individually or chained. Their cutoff and resonance accept LFO or ADSR CV. LFO 2 and 3 can also modulate the existing supported destinations. Enable an LFO and set its depth above zero to hear it.
 

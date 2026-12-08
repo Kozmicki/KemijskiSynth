@@ -146,7 +146,7 @@ nav { display: grid; gap: 5px; }
 .patch-rack-controls .synth-voice-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .patch-rack-controls .synth-envelope-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .patch-rack-controls .module-control-grid, .patch-rack-controls .fx-grid {
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;
 }
 .patch-rack-controls .patch-module-lfo, .patch-rack-controls .patch-module-vca,
 .patch-rack-controls .patch-module-eq { grid-column-start: 1; }

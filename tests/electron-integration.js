@@ -835,6 +835,20 @@ try {
       `Modules should be grouped side by side at ${width}px: ${JSON.stringify(group)}`);
       assert.ok(group.every(rect => rect.width < 400), `Compact modules at ${width}px: ${JSON.stringify(group)}`);
     }
+    const unevenRows = await page.evaluate(() => {
+      const grids = document.querySelectorAll(".patch-mix-engine .layer-grid, .patch-rack-controls, " +
+        ".patch-rack-controls .synth-envelope-stack, .patch-rack-controls .module-control-grid, .patch-rack-controls .fx-grid");
+      return [...grids].flatMap(grid => {
+        const modules = [...grid.children].filter(element =>
+          element.matches(".patch-module, .layer-card")).map(element => ({
+          name: element.className, top: element.getBoundingClientRect().top,
+          bottom: element.getBoundingClientRect().bottom,
+        }));
+        return modules.filter(module => modules.some(other =>
+          Math.abs(other.top - module.top) < 1 && Math.abs(other.bottom - module.bottom) > 1));
+      });
+    });
+    assert.deepEqual(unevenRows, [], `Modules in each row should have equal height at ${width}px`);
   }
   await page.setViewportSize(originalViewport);
   for (const [module, ports] of [["vca2", ["in", "out", "level"]],
