@@ -14,7 +14,6 @@ function randomizeFields(target, fields, random) {
 export function randomizeKnobs(settings, random = Math.random) {
   const next = structuredClone(settings);
   randomizeFields(next, [
-    ["bpm", 60, 180, 1],
     ["attack", 0.01, 3, 0.01, true], ["decay", 0.01, 3, 0.01, true],
     ["sustain", 0, 1], ["release", 0.01, 3, 0.01, true],
   ], random);
@@ -47,7 +46,6 @@ export function randomizeKnobs(settings, random = Math.random) {
   }
   next.modules.vcaMixer.levels = next.modules.vcaMixer.levels.map(() => randomValue(0, 1, 0.01, false, random));
   randomizeFields(next.eq, [
-    ["low", -18, 18, 0.5], ["mid", -18, 18, 0.5], ["high", -18, 18, 0.5],
     ["lowFrequency", 40, 950, 10, true], ["highFrequency", 1000, 12000, 50, true],
   ], random);
   randomizeFields(next.fx.distortion, [["amount", 0, 1], ["mix", 0, 1]], random);
@@ -63,15 +61,5 @@ export function randomizeKnobs(settings, random = Math.random) {
   randomizeFields(next.acid, [
     ["amount", 0, 1], ["decay", 0.03, 2, 0.01, true], ["accent", 0, 1], ["slide", 0, 0.3],
   ], random);
-  for (const layer of Object.values(next.layers)) {
-    randomizeFields(layer, [["volume", 0, 1], ["pan", -1, 1]], random);
-  }
-  for (const channel of next.mixer.channels) {
-    randomizeFields(channel, [["gain", 0, 2], ["pan", -1, 1]], random);
-  }
-  randomizeFields(next.mixer, [["gain", 0, 2], ["pan", -1, 1], ["level", 0, 1]], random);
-  for (const name of Object.keys(next.drumLevels)) {
-    next.drumLevels[name] = randomValue(0, 1, 0.01, false, random);
-  }
   return next;
 }

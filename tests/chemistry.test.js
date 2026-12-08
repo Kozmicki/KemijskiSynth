@@ -226,23 +226,41 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   }).audio.patchbay.cables, initialPatchCables);
 });
 
-test("randomizacija mijenja samo vrijednosti potenciometara i čuva master i patch", () => {
+test("randomizacija čuva tempo, master, miksere i glasnoće bubnjeva", () => {
   const settings = structuredClone(initialAudioSettings);
   settings.master = 0.73;
+  settings.bpm = 137;
+  Object.assign(settings.eq, { low: -4, mid: 3, high: 6 });
+  Object.assign(settings.layers.atoms, { volume: 0.3, pan: -0.5 });
+  Object.assign(settings.layers.peaks, { volume: 0.5, pan: 0.2 });
+  Object.assign(settings.layers.background, { volume: 0.8, pan: 0.7 });
+  settings.mixer.channels.forEach((channel, index) =>
+    Object.assign(channel, { gain: 0.1 * index, pan: -0.5, level: 0.4 }));
+  Object.assign(settings.mixer, { gain: 1.5, pan: 0.3, level: 0.6 });
+  Object.assign(settings.drumLevels, { kick: 0.2, snare: 0.3, closedHat: 0.4, openHat: 0.5 });
   const original = structuredClone(settings);
   const randomized = randomizeKnobs(settings, () => 0.5);
   assert.notEqual(randomized.filter.cutoff, settings.filter.cutoff);
   assert.equal(randomized.master, settings.master);
+  assert.equal(randomized.bpm, settings.bpm);
+  for (const band of ["low", "mid", "high"]) assert.equal(randomized.eq[band], settings.eq[band]);
+  assert.deepEqual(randomized.layers, settings.layers);
+  assert.deepEqual(randomized.mixer, settings.mixer);
+  assert.deepEqual(randomized.drumLevels, settings.drumLevels);
   assert.deepEqual(randomized.patchbay, settings.patchbay);
   assert.deepEqual(randomized.sequencer, settings.sequencer);
   assert.deepEqual(randomized.drums, settings.drums);
   assert.equal(randomized.filter.enabled, settings.filter.enabled);
   assert.equal(randomized.fx.delay.sync, settings.fx.delay.sync);
-  assert.equal(randomized.mixer.channels[0].level, settings.mixer.channels[0].level);
-  assert.ok(randomized.bpm >= 60 && randomized.bpm <= 180);
   assert.ok(Number.isInteger(randomized.synth.vco.octave));
   assert.ok(randomized.modules.vcf2.cutoff >= 40 && randomized.modules.vcf2.cutoff <= 18000);
   assert.deepEqual(settings, original);
+});
+
+test("početne randomizirane postavke zadržavaju tempo 150 i maksimalne glasnoće bubnjeva", () => {
+  const randomized = randomizeKnobs(initialAudioSettings, () => 0);
+  assert.equal(randomized.bpm, 150);
+  assert.deepEqual(randomized.drumLevels, { kick: 1, snare: 1, closedHat: 1, openHat: 1 });
 });
 
 test("random cable patterns have valid source paths and mandatory gate and pitch", () => {

@@ -10,7 +10,7 @@ const initialSequencerSteps = [0, 0, 7, 0, 3, 0, 7, 10, 0, 0, 7, 0, 3, 0, 7, 5];
 export const initialAudioSettings = {
   master: 1, muted: false, waveform: "sine",
   attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.3,
-  duration: 8, bpm: 112, mode: "spectrum",
+  duration: 8, bpm: 150, mode: "spectrum",
   patchbay: { source: "vco", cables: initialPatchCables },
   acid: { enabled: false, amount: 0.65, decay: 0.2, accent: 0.35, slide: 0.04 },
   synth: {
