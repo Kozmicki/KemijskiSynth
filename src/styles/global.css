@@ -50,6 +50,8 @@ nav { display: grid; gap: 5px; }
 .card-heading h2 { color: #e8f0fb; }
 .card .eyebrow { color: var(--mint); }
 .pill { color: #c5d5ef; font-size: 11px; background: #1b2c3d; border: 1px solid #344b61; padding: 6px 10px; border-radius: 20px; white-space: nowrap; }
+.adsr-caption-row { display: flex; flex-basis: 100%; justify-content: center; min-width: 0; }
+.adsr-caption { max-width: 100%; font-size: 9px; text-align: center; white-space: normal; }
 .muted, .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .hint { margin-top: 11px; }
 .warning { color: #f0bf78; font-size: 12px; line-height: 1.5; margin-top: 12px; }

@@ -867,6 +867,13 @@ try {
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: originalViewport.height });
+    const caption = await page.locator(".patch-module-adsr .adsr-caption").evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const heading = element.closest(".card-heading").getBoundingClientRect();
+      return { offset: Math.abs((rect.left + rect.right - heading.left - heading.right) / 2),
+        fontSize: getComputedStyle(element).fontSize, fits: rect.left >= heading.left && rect.right <= heading.right };
+    });
+    assert.ok(caption.offset < 1 && caption.fits && caption.fontSize === "9px", `ADSR caption at ${width}px`);
     const unevenRows = await page.evaluate(() => {
         const modules = [...document.querySelectorAll("[data-rack-id]")].map(element => ({
           name: element.className, top: element.getBoundingClientRect().top,

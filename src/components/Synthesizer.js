@@ -150,7 +150,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {...(renderJack ? moduleProps("adsr") : {})}>
       {renderJack && renderHandle("adsr", "ADSR")}
       <div className="card-heading"><div><p className="eyebrow">AMPLIFIER ENVELOPE</p><h2>ADSR</h2></div>
-        <span className="pill">Attack · Decay · Sustain · Release</span></div>
+        <div className="adsr-caption-row"><span className="pill adsr-caption">Attack · Decay · Sustain · Release</span></div></div>
       <div className="knob-grid">
         <Knob label="Attack" value={audio.attack} defaultValue={initialAudioSettings.attack} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => set("attack", v)} />
