@@ -4,6 +4,7 @@ import { parseFormula } from "./formulas.js";
 
 const ranges = {
   "master": [0, 1], "attack": [0.01, 3], "decay": [0.01, 3], "sustain": [0, 1],
+  "drumAccentVolume": [0, 2],
   "release": [0.01, 3], "duration": [1, 60], "bpm": [0, 300],
   "acid.decay": [0.03, 2], "acid.slide": [0, 0.3],
   "filter.cutoff": [40, 18000], "filter.q": [0.1, 20], "filter.slope": [-48, -12],
@@ -115,6 +116,8 @@ export function validateProject(project) {
   }
   if (!Object.hasOwn(migratedAudio, "drums")) migratedAudio.drums = structuredClone(initialAudioSettings.drums);
   if (!Object.hasOwn(migratedAudio, "drumLevels")) migratedAudio.drumLevels = structuredClone(initialAudioSettings.drumLevels);
+  if (!Object.hasOwn(migratedAudio, "drumAccents")) migratedAudio.drumAccents = [...initialAudioSettings.drumAccents];
+  if (!Object.hasOwn(migratedAudio, "drumAccentVolume")) migratedAudio.drumAccentVolume = initialAudioSettings.drumAccentVolume;
   if (!Object.hasOwn(migratedAudio, "mixer")) migratedAudio.mixer = structuredClone(initialAudioSettings.mixer);
   else if (migratedAudio.mixer && Array.isArray(migratedAudio.mixer.channels) &&
       migratedAudio.mixer.channels.length === 16) {

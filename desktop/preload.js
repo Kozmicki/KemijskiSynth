@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("kemijski", {
   openProject: () => ipcRenderer.invoke("project:open"),
   savePatchPattern: cables => ipcRenderer.invoke("patch:save", cables),
   openPatchPattern: () => ipcRenderer.invoke("patch:open"),
-  saveDrumPattern: drums => ipcRenderer.invoke("drums:save", drums),
+  saveDrumPattern: pattern => ipcRenderer.invoke("drums:save", pattern),
   openDrumPattern: () => ipcRenderer.invoke("drums:open"),
   exportWav: bytes => ipcRenderer.invoke("audio:export", bytes),
   getSettings: () => ipcRenderer.invoke("settings:get"),

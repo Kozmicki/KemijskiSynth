@@ -196,8 +196,8 @@ function registerHandlers() {
     if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Patch pattern must be a file smaller than 64 KB.");
     return validatePatchPattern(JSON.parse(await fs.readFile(selected.filePaths[0], "utf8")));
   });
-  register("drums:save", async drums => {
-    const pattern = validateDrumPattern({ format: "chem-music-studio-drums", version: 1, drums });
+  register("drums:save", async pattern => {
+    pattern = validateDrumPattern(pattern);
     const selected = await dialog.showSaveDialog(window, {
       title: "Save drum pattern", defaultPath: "drum-pattern.json",
       filters: [{ name: "Drum pattern", extensions: ["json"] }],

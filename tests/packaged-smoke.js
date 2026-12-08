@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
@@ -32,6 +32,32 @@ try {
     ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
+  await page.getByLabel("Drum pattern").selectOption("four-floor");
+  await page.getByLabel("Accent step 1", { exact: true }).click();
+  await page.getByLabel("Accent volume", { exact: true }).fill("900");
+  const drumPatternPath = path.join(temporary, "drums.json");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, drumPatternPath);
+  await page.getByRole("button", { name: "Save drum pattern" }).click();
+  await page.getByText("Drum pattern saved.").waitFor();
+  assert.equal(JSON.parse(await readFile(drumPatternPath, "utf8")).accentVolume, 1.8);
+  await page.getByLabel("Drum pattern").selectOption("empty");
+  await page.getByRole("button", { name: "Load drum pattern" }).click();
+  await page.getByText("Drum pattern loaded.").waitFor();
+  assert.equal(await page.getByLabel("Accent step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  const savedDrums = JSON.parse(await readFile(drumPatternPath, "utf8")).drums;
+  await writeFile(drumPatternPath, JSON.stringify({ format: "chem-music-studio-drums", version: 1, drums: savedDrums }));
+  await page.getByRole("button", { name: "Load drum pattern" }).click();
+  await page.waitForFunction(() =>
+    document.querySelector('[aria-label="Accent step 1"]').getAttribute("aria-pressed") === "false");
+  assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Accent volume", { exact: true }).inputValue(), "750");
+  await page.getByRole("button", { name: "Play drums" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".drum-step.playing").length === 5);
+  await page.getByRole("button", { name: "Stop drums" }).click();
+  assert.equal(await page.locator(".drum-step.playing").count(), 0);
   const info = page.getByRole("button", { name: "ADSR module info", exact: true });
   const tooltip = page.locator("#rack-info-adsr");
   await info.hover();

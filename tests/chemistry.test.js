@@ -24,14 +24,22 @@ test("default mixer routing keeps bass, drums and modular voices separate", () =
   }
 });
 
-test("drum patterns validate four 16-step boolean tracks", () => {
+test("drum patterns preserve accents and migrate version 1", () => {
   const saved = { format: "chem-music-studio-drums", version: 1, drums: drumPatterns[1].drums };
-  assert.deepEqual(validateDrumPattern(saved), saved);
+  const upgraded = validateDrumPattern(saved);
+  assert.deepEqual(upgraded, { ...saved, version: 2, accents: Array(16).fill(false), accentVolume: 1.5 });
+  upgraded.accents[0] = true;
+  upgraded.accentVolume = 1.8;
+  assert.deepEqual(validateDrumPattern(upgraded), upgraded);
   const invalid = structuredClone(saved);
   invalid.drums.kick[0] = 1;
   assert.throws(() => validateDrumPattern(invalid), /Invalid 16-step drum pattern/);
   invalid.drums.kick = [true];
   assert.throws(() => validateDrumPattern(invalid), /Invalid 16-step drum pattern/);
+  for (const bad of [{ accents: [true] }, { accents: Array(16).fill(1) },
+    { accentVolume: -0.1 }, { accentVolume: 2.01 }, { accentVolume: NaN }]) {
+    assert.throws(() => validateDrumPattern({ ...upgraded, ...bad }), /Invalid 16-step drum pattern/);
+  }
 });
 
 test("svih 118 elemenata i H = C4 prema zadanoj formuli", () => {
@@ -134,6 +142,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   delete legacyAudio.modules;
   delete legacyAudio.drums;
   delete legacyAudio.drumLevels;
+  delete legacyAudio.drumAccents;
+  delete legacyAudio.drumAccentVolume;
   delete legacyAudio.mixer;
   delete legacyAudio.mode;
   delete legacyAudio.acid;
@@ -146,6 +156,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   assert.deepEqual(upgraded.audio.modules, initialAudioSettings.modules);
   assert.deepEqual(upgraded.audio.drums, initialAudioSettings.drums);
   assert.deepEqual(upgraded.audio.drumLevels, initialAudioSettings.drumLevels);
+  assert.deepEqual(upgraded.audio.drumAccents, Array(16).fill(false));
+  assert.equal(upgraded.audio.drumAccentVolume, 1.5);
   assert.deepEqual(upgraded.audio.mixer, initialAudioSettings.mixer);
   assert.equal(upgraded.audio.filter.slope, -12);
   assert.deepEqual(upgraded.audio.eq, initialAudioSettings.eq);
@@ -153,8 +165,21 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   assert.deepEqual(upgraded.audio.synth, initialAudioSettings.synth);
   const sequencerProject = structuredClone(project);
   sequencerProject.audio.drums.kick[3] = true;
+  sequencerProject.audio.drumAccents[3] = true;
+  sequencerProject.audio.drumAccentVolume = 1.8;
   sequencerProject.audio.modules.vcf2.cutoff = 320;
   assert.deepEqual(validateProject(sequencerProject).audio.drums, sequencerProject.audio.drums);
+  assert.deepEqual(validateProject(sequencerProject).audio.drumAccents, sequencerProject.audio.drumAccents);
+  assert.equal(validateProject(sequencerProject).audio.drumAccentVolume, 1.8);
+  const oldDrumProject = structuredClone(sequencerProject);
+  delete oldDrumProject.audio.drumAccents;
+  delete oldDrumProject.audio.drumAccentVolume;
+  const migratedDrums = validateProject(oldDrumProject).audio;
+  assert.deepEqual(migratedDrums.drums, sequencerProject.audio.drums);
+  assert.deepEqual(migratedDrums.drumAccents, Array(16).fill(false));
+  assert.equal(migratedDrums.drumAccentVolume, 1.5);
+  assert.throws(() => validateProject({ ...project, audio: { ...project.audio, drumAccentVolume: 2.1 } }), /drumAccentVolume/);
+  assert.throws(() => validateProject({ ...project, audio: { ...project.audio, drumAccents: [true] } }), /drumAccents/);
   assert.equal(validateProject(sequencerProject).audio.modules.vcf2.cutoff, 320);
   const invalidDrums = structuredClone(sequencerProject);
   invalidDrums.audio.drums.kick.pop();

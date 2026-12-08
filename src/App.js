@@ -38,6 +38,7 @@ export default function App() {
   });
   const [playback, setPlayback] = useState("stopped");
   const [drumsPlaying, setDrumsPlaying] = useState(false);
+  const [currentDrumStep, setCurrentDrumStep] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [currentNote, setCurrentNote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -85,6 +86,7 @@ export default function App() {
     engine.current.stop();
     setPlayback(state);
     setDrumsPlaying(false);
+    setCurrentDrumStep(null);
     setCurrentNote(null);
   }
 
@@ -104,6 +106,7 @@ export default function App() {
     const solo = Object.values(next.layers).some(layer => layer.enabled && layer.solo);
     if (next.bpm === 0 || next.muted || (source && !modularSource &&
         (!next.layers[source].enabled || (solo && !next.layers[source].solo)))) setCurrentNote(null);
+    if (next.bpm === 0) setCurrentDrumStep(null);
     setAudio(next);
   }
 
@@ -223,7 +226,7 @@ export default function App() {
         engine.current.setMusicEnabled(true);
       } else {
         await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
-          { drumsEnabled: drumsPlaying });
+          { drumsEnabled: drumsPlaying, onDrumStep: setCurrentDrumStep });
       }
       if (token !== playToken.current) { engine.current.stop(); return; }
       setPlayback("playing");
@@ -256,9 +259,9 @@ export default function App() {
     setLoadingSpectrum(false);
     const next = structuredClone(initialAudioSettings);
     next.patchbay.source = defaultPatchSource;
+    next.patchbay.cables = defaultPatchCables(next.patchbay.source);
     next.mode = preferences.newProjectMode === "current" ? audio.mode : preferences.newProjectMode;
     if (next.mode === "modular") {
-      next.patchbay.cables = defaultPatchCables(next.patchbay.source);
       setAudio(randomizeKnobs(next));
     } else {
       setAudio(next);
@@ -325,6 +328,7 @@ export default function App() {
       if (playback === "playing") {
         engine.current.setDrumsEnabled(false);
         setDrumsPlaying(false);
+        setCurrentDrumStep(null);
       } else stopAll();
       return;
     }
@@ -334,7 +338,7 @@ export default function App() {
     try {
       if (engine.current.graph?.modular) engine.current.setDrumsEnabled(true);
       else await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
-        { musicEnabled: false, drumsEnabled: true });
+        { musicEnabled: false, drumsEnabled: true, onDrumStep: setCurrentDrumStep });
       if (token !== playToken.current) { engine.current.stop(); return; }
       setDrumsPlaying(true);
       report("Drums playing.");
@@ -366,7 +370,8 @@ export default function App() {
           <div className="two-columns">{editor}{info}</div>
           <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts}
             currentNote={currentNote} getMixerLevels={() => engine.current.mixerLevels()}
-            drumsPlaying={drumsPlaying} onToggleDrums={toggleDrums} busy={busy || loadingSpectrum} />
+            currentDrumStep={currentDrumStep} drumsPlaying={drumsPlaying}
+            onToggleDrums={toggleDrums} busy={busy || loadingSpectrum} />
           {spectrum && <SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />}
         </>}
         {page === "elements" && <><PeriodicTable counts={parsed.counts} selected={selectedElement} currentNote={currentNote} onElement={chooseElement} />{editor}</>}

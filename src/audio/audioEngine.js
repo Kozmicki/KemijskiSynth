@@ -42,6 +42,8 @@ export const initialAudioSettings = {
   drums: Object.fromEntries(["kick", "snare", "closedHat", "openHat"].map(name =>
     [name, Array(16).fill(false)])),
   drumLevels: { kick: 1, snare: 1, closedHat: 1, openHat: 1 },
+  drumAccents: Array(16).fill(false),
+  drumAccentVolume: 1.5,
   mixer: { channels: Array.from({ length: mixerChannelCount }, () => ({ gain: 1, level: 1, pan: 0 })),
     gain: 1, level: 1, pan: 0 },
   layers: {
@@ -378,7 +380,7 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
 }
 
 function createModularGraph(plan, settings, startTime, stopTime, sequence, onNote = null,
-  { musicEnabled = true, drumsEnabled = true } = {}) {
+  { musicEnabled = true, drumsEnabled = true, onDrumStep = null } = {}) {
   const nodes = [];
   const keep = node => { nodes.push(node); return node; };
   const cables = settings.patchbay.cables;
@@ -475,7 +477,8 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   };
   const drumOutputs = Object.fromEntries(Object.entries(drums).map(([name, drum]) => {
     const output = keep(new Tone.Gain(settings.drumLevels[name] * 0.15));
-    drum.chain(output, drumBus);
+    // Half-velocity normal hits retain their original level while accents can reach twice that level.
+    drum.chain(keep(new Tone.Gain(2)), output, drumBus);
     return [name, output];
   }));
   const eq = keep(new Tone.EQ3({ low: settings.eq.low, mid: settings.eq.mid, high: settings.eq.high,
@@ -854,7 +857,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }
   const graph = {
     modular: true, nodes, master, analyser, mixer, mixerGain, mixerPan, mixerChannels, mixerMasterMeter,
-    musicEnabled, drumsEnabled, musicGates,
+    musicEnabled, drumsEnabled, drumStepGeneration: 0, musicGates,
     drumOutputs, bassSynth, extraVcas, vcaMixerChannels, envelope, filter, filterInput, filterOutput,
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, chorusRate, chorusWet, chorusDepthGain,
     phaser, delay, reverb, gate,
@@ -1015,10 +1018,17 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     if (current.bpm === 0) return;
     const step = drumIndex++ % 16;
     if (!graph.drumsEnabled) return;
+    if (onDrumStep) {
+      const generation = graph.drumStepGeneration;
+      Tone.getDraw().schedule(() => {
+        if (generation === graph.drumStepGeneration && graph.drumsEnabled && graph.settings.bpm > 0) onDrumStep(step);
+      }, time);
+    }
+    const velocity = current.drumAccents[step] ? current.drumAccentVolume / 2 : 0.5;
     for (const [name, drum] of Object.entries(drums)) {
       if (!current.drums[name][step]) continue;
-      if (name === "kick") drum.triggerAttackRelease("C1", 0.05, time);
-      else drum.triggerAttackRelease(0.03, time);
+      if (name === "kick") drum.triggerAttackRelease("C1", 0.05, time, velocity);
+      else drum.triggerAttackRelease(0.03, time, velocity);
       if (hasPatchCable(cables, `drums.${name}.gate`, "env.gate")) {
         triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.8, 1, current);
       }
@@ -1034,6 +1044,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
 
 function applyModularSettings(graph, settings) {
   if (graph.settings.bpm !== 0 && settings.bpm === 0) {
+    graph.drumStepGeneration++;
     const time = Tone.now();
     graph.envelope.cancel(time);
     graph.envelope.triggerRelease(time);
@@ -1349,8 +1360,9 @@ export class AudioEngine {
     this.stop();
     const currentGeneration = this.generation;
     const onCurrentNote = note => { if (currentGeneration === this.generation) onNote?.(note); };
+    const onDrumStep = step => { if (currentGeneration === this.generation) options.onDrumStep?.(step); };
     this.graph = modular
-      ? createModularGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote, options)
+      ? createModularGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote, { ...options, onDrumStep })
       : createGraph(plan, settings, Tone.now() + 0.03, null, sequence, onCurrentNote);
   }
 
@@ -1367,6 +1379,7 @@ export class AudioEngine {
 
   setDrumsEnabled(enabled) {
     if (!this.graph?.modular) throw new Error("Independent playback requires a modular graph.");
+    if (this.graph.drumsEnabled !== enabled) this.graph.drumStepGeneration++;
     this.graph.drumsEnabled = enabled;
   }
 

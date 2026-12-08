@@ -180,6 +180,8 @@ nav { display: grid; gap: 5px; }
 .drum-step { min-height: 38px; padding: 6px 2px; border-radius: 6px; background: #101a28; color: #9eacc1; font-size: 11px; font-weight: 700; }
 .drum-step:nth-child(4n + 1):not(:first-child) { margin-left: 6px; }
 .drum-step.enabled { background: var(--gold); border-color: #f6d69a; color: #17202d; box-shadow: inset 0 2px #fff5, 0 0 8px #f0bf7840; }
+.drum-accent.enabled { background: #e88b70; border-color: #ffc4ad; }
+.drum-step.playing { outline: 2px solid #65e8c0; outline-offset: 1px; }
 .mixer-scroll { overflow-x: auto; }
 .mixer-strips { display: flex; gap: 5px; width: 100%; max-width: 1008px; margin-inline: auto; }
 .mixer-strip { display: flex; flex: 1 1 106px; flex-direction: column; min-width: 62px; padding: 9px 5px; border: 1px solid #35485b; border-radius: 8px; background: #111d2a; text-align: center; }

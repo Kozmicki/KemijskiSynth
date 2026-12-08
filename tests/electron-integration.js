@@ -106,6 +106,8 @@ try {
   await clearModulation();
   await page.getByLabel("Drum pattern").selectOption("four-floor");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  await page.getByLabel("Accent step 1", { exact: true }).click();
+  await page.getByLabel("Accent volume", { exact: true }).fill("900");
   const drumPatternPath = path.join(temporary, "drums.json");
   await app.evaluate(({ dialog }, file) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
@@ -116,9 +118,22 @@ try {
   await page.getByLabel("Drum pattern").selectOption("empty");
   await page.getByRole("button", { name: "Load drum pattern" }).click();
   await page.getByText("Drum pattern loaded.").waitFor();
-  assert.equal(await page.getByLabel("Drum pattern").inputValue(), "four-floor");
+  assert.equal(await page.getByLabel("Drum pattern").inputValue(), "custom");
+  assert.equal(await page.getByLabel("Accent step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Accent volume", { exact: true }).inputValue(), "900");
+  assert.equal(JSON.parse(await readFile(drumPatternPath, "utf8")).accentVolume, 1.8);
   await page.getByRole("button", { name: "Play drums" }).click();
   await page.getByRole("button", { name: "Stop drums" }).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".drum-step.playing").length === 5);
+  const initialDrumStep = await page.locator(".drum-accent.playing").getAttribute("aria-label");
+  await page.waitForFunction(previous =>
+    document.querySelector(".drum-accent.playing")?.getAttribute("aria-label") !== previous, initialDrumStep);
+  const tempoKnob = page.getByLabel("Melody and effects tempo", { exact: true });
+  await tempoKnob.fill("0");
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".drum-step.playing").count(), 0);
+  await tempoKnob.fill("500");
+  await page.waitForFunction(() => document.querySelectorAll(".drum-step.playing").length === 5);
   await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 5 signal level"]').getAttribute("aria-valuenow")) > 0,
     null, { timeout: 10000 });
   assert.equal(await page.getByLabel("Channel 6 signal level").getAttribute("aria-valuenow"), "0.00");
@@ -142,6 +157,12 @@ try {
   await page.getByText("PLAYING", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Stop drums" }).click();
   assert.equal(await page.getByText("PLAYING", { exact: true }).count(), 1);
+  assert.equal(await page.locator(".drum-step.playing").count(), 0);
+  await page.getByRole("button", { name: "Play drums" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".drum-step.playing").length === 5);
+  await page.getByRole("button", { name: "Stop drums" }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".drum-step.playing").count(), 0);
   await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
   const lfo2 = page.locator('[data-rack-id="lfo2"]');
   for (const target of ["lfo2.rate", "lfo2.depth", "mixer.ch6.gain", "mixer.ch6.level", "env.attack"]) {
@@ -649,6 +670,26 @@ try {
       drumOnly.drums[name][0] = false;
     }
     drumOnly.drums.kick[0] = true;
+    results.drumAccents = {};
+    for (const name of Object.keys(drumOnly.drums)) {
+      const settings = structuredClone(drumOnly);
+      settings.fx.distortion.enabled = false;
+      for (const steps of Object.values(settings.drums)) steps.fill(false);
+      settings.drums[name][0] = true;
+      const energy = wav => {
+        const samples = new DataView(wav.buffer, wav.byteOffset);
+        let sum = 0;
+        for (let offset = 44; offset < wav.length; offset += 2) sum += Math.abs(samples.getInt16(offset, true));
+        return sum;
+      };
+      settings.drumAccentVolume = 0;
+      const normal = energy(await engine.exportWav({}, null, settings));
+      settings.drumAccents[0] = true;
+      const silent = energy(await engine.exportWav({}, null, settings));
+      settings.drumAccentVolume = 2;
+      const accented = energy(await engine.exportWav({}, null, settings));
+      results.drumAccents[name] = { normal, silent, accented };
+    }
     const individualDrum = structuredClone(drumOnly);
     individualDrum.patchbay.cables = [{ from: "drums.kick.out", to: "output.in" }];
     results.individualDrum = (await engine.exportWav({}, null, individualDrum)).slice(44).some(Boolean);
@@ -981,6 +1022,10 @@ try {
     assert.ok(result.nonzero, `${name} output`);
     assert.equal(result.length, 44 + 44100 * 2 * 2 * 0.8, `${name} duration`);
   }
+  for (const [name, result] of Object.entries(results.drumAccents)) {
+    assert.ok(result.normal > 0 && result.silent < result.normal * 0.01 &&
+      result.accented > result.normal * 1.5, `${name} accent volume: ${JSON.stringify(result)}`);
+  }
   assert.ok(results.drumPlayback);
   assert.deepEqual(results.drumTiming, { early: true, late: false, later: true });
   assert.ok(results.drumGate);
@@ -1139,7 +1184,7 @@ try {
   assert.equal(await page.getByRole("heading", { name: "8-channel mixer" }).count(), 1);
   assert.equal(await page.locator(".patch-cable-list").count(), 0);
   assert.equal(await page.getByRole("button", { name: "Remove all cables" }).count(), 0);
-  assert.equal(await page.locator(".drum-step").count(), 64);
+  assert.equal(await page.locator(".drum-step").count(), 80);
   assert.equal(await page.locator("[data-rack-id]").count(), 33);
   for (const module of await page.locator("[data-rack-id]").all()) {
     const header = module.locator(":scope > .rack-module-header");
@@ -1470,6 +1515,9 @@ try {
   assert.equal(await kickStep.getAttribute("aria-pressed"), String(!kickWasEnabled));
   if (kickWasEnabled) await kickStep.click();
   assert.equal(await kickStep.getAttribute("aria-pressed"), "true");
+  const accentStep = page.getByLabel("Accent step 3", { exact: true });
+  if (await accentStep.getAttribute("aria-pressed") !== "true") await accentStep.click();
+  await page.getByLabel("Accent volume", { exact: true }).fill("700");
   const channelFader = page.getByLabel("Channel 8 level", { exact: true });
   await channelFader.focus();
   await channelFader.press("Home");
@@ -1501,6 +1549,8 @@ try {
   assert.equal(modularProject.audio.synth.vco.octave, 1);
   assert.equal(modularProject.audio.modules.vco2.octave, 1);
   assert.equal(modularProject.audio.drums.kick[0], true);
+  assert.equal(modularProject.audio.drumAccents[2], true);
+  assert.equal(modularProject.audio.drumAccentVolume, 1.4);
   assert.equal(modularProject.audio.mixer.channels[7].level, 0.4);
   assert.equal(modularProject.audio.drumLevels.kick, 0.99);
   assert.ok(modularProject.audio.patchbay.cables.some(cable =>
@@ -1521,6 +1571,8 @@ try {
   await page.getByText(modularProject.spectrumId ? "Spectrum loaded: Acetone." : "Project opened.").waitFor();
   assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Accent step 3", { exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Accent volume", { exact: true }).inputValue(), "700");
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   for (const [from, to] of [["lfo.cv", "eq.low"], ["env.cv", "distortion.drive"],
@@ -1550,6 +1602,14 @@ try {
     ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"],
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.ok(newModularProject.audio.patchbay.cables.some(cable => cable.from === from && cable.to === to));
+  }
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await page.getByLabel("Mode for new projects").selectOption("spectrum");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: /Studio/ }).first().click();
+  await page.getByLabel("Play mode").selectOption("modular");
+  for (const [from, to] of [["drums.out", "mixer.ch5.in"], ["mixer.out", "output.in"]]) {
+    assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
   console.log("Electron: učitavanje, graf, Play/Stop, tri zvučna sloja, FX, projekt i WAV: OK");
 } finally {

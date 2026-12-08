@@ -14,7 +14,7 @@ function sequencerNoteName(note) {
 }
 
 export default function Synthesizer({ audio, onAudio, spectrum, counts, currentNote, getMixerLevels,
-  drumsPlaying, onToggleDrums, busy }) {
+  currentDrumStep, drumsPlaying, onToggleDrums, busy }) {
   const [selectedStep, setSelectedStep] = useState(0);
   const [drumMessage, setDrumMessage] = useState("");
   const [drumError, setDrumError] = useState("");
@@ -43,10 +43,14 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
   const setDrumLevel = (name, value) => onAudio({ ...audio, drumLevels: { ...audio.drumLevels, [name]: value } });
   const selectedDrumPattern = drumPatterns.find(pattern =>
     Object.keys(pattern.drums).every(name =>
-      pattern.drums[name].every((step, index) => step === audio.drums[name][index])))?.id || "custom";
+      pattern.drums[name].every((step, index) => step === audio.drums[name][index])) &&
+    pattern.accents.every((step, index) => step === audio.drumAccents[index]))?.id || "custom";
   async function saveDrums() {
     try {
-      const saved = await window.kemijski.saveDrumPattern(audio.drums);
+      const saved = await window.kemijski.saveDrumPattern({
+        format: "chem-music-studio-drums", version: 2, drums: audio.drums,
+        accents: audio.drumAccents, accentVolume: audio.drumAccentVolume,
+      });
       setDrumError("");
       setDrumMessage(saved ? "Drum pattern saved." : "Drum pattern save canceled.");
     } catch (error) { setDrumMessage(""); setDrumError(error.message); }
@@ -55,7 +59,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
     try {
       const pattern = await window.kemijski.openDrumPattern();
       if (!pattern) { setDrumError(""); setDrumMessage("Drum pattern load canceled."); return; }
-      onAudio({ ...audioRef.current, drums: validateDrumPattern(pattern).drums });
+      const validated = validateDrumPattern(pattern);
+      onAudio({ ...audioRef.current, drums: validated.drums,
+        drumAccents: validated.accents, drumAccentVolume: validated.accentVolume });
       setDrumError("");
       setDrumMessage("Drum pattern loaded.");
     } catch (error) { setDrumMessage(""); setDrumError(error.message); }
@@ -565,7 +571,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <button disabled={busy} onClick={onToggleDrums}>{drumsPlaying ? "Stop drums" : "Play drums"}</button>
         <select aria-label="Drum pattern" value={selectedDrumPattern} onChange={event => {
           const pattern = drumPatterns.find(item => item.id === event.target.value);
-          if (pattern) onAudio({ ...audio, drums: structuredClone(pattern.drums) });
+          if (pattern) onAudio({ ...audio, drums: structuredClone(pattern.drums), drumAccents: [...pattern.accents] });
         }}>
           <option value="custom">Custom pattern</option>
           {drumPatterns.map(pattern => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
@@ -580,9 +586,20 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             min={0} max={1} step={0.01} onChange={value => setDrumLevel(name, value)} />
           <div className="drum-steps">{audio.drums[name].map((enabled, index) =>
             <button key={index} aria-label={`${label} step ${index + 1}`} aria-pressed={enabled}
-              className={`drum-step${enabled ? " enabled" : ""}`}
+              className={`drum-step${enabled ? " enabled" : ""}${currentDrumStep === index ? " playing" : ""}`}
               onClick={() => toggleDrumStep(name, index)}>{index + 1}</button>)}</div>
         </div>)}
+      <div className="drum-row">
+        <strong>Accent</strong>
+        <Knob label="Accent volume" value={audio.drumAccentVolume} defaultValue={1.5}
+          min={0} max={2} step={0.01} format={value => `${Math.round(value * 100)}%`}
+          onChange={value => set("drumAccentVolume", value)} />
+        <div className="drum-steps">{audio.drumAccents.map((enabled, index) =>
+          <button key={index} aria-label={`Accent step ${index + 1}`} aria-pressed={enabled}
+            className={`drum-step drum-accent${enabled ? " enabled" : ""}${currentDrumStep === index ? " playing" : ""}`}
+            onClick={() => set("drumAccents", audio.drumAccents.map((accent, step) => step === index ? !accent : accent))}>
+            {index + 1}</button>)}</div>
+      </div>
       {drumError && <p className="field-error" role="alert">{drumError}</p>}
       {drumMessage && <p className="hint" role="status">{drumMessage}</p>}
       {jacks(renderJack, [...Object.keys(audio.drums).flatMap(name =>
