@@ -50,6 +50,50 @@ try {
   assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
   assert.ok(await page.locator(".patch-cable-hit").count() > 0);
+  const rackIds = await page.locator("[data-rack-id]").evaluateAll(nodes => nodes.map(node => node.dataset.rackId));
+  assert.equal(new Set(rackIds).size, rackIds.length);
+  assert.equal(rackIds.length, 33);
+  const rackState = async () => page.evaluate(() => ({
+    cables: [...document.querySelectorAll(".patch-cable-hit")].map(path => [path.dataset.from, path.dataset.to]),
+    vco: document.querySelector('.patch-module-vco input[aria-label="VCO level"]').value,
+    layers: [...document.querySelectorAll(".patch-mix-engine .knob-input")].map(input => input.value),
+  }));
+  const beforeMove = await rackState();
+  const beforePosition = await page.locator('[data-rack-id="atoms"]').boundingBox();
+  await page.getByRole("button", { name: "Move Atomic layer module" })
+    .dragTo(page.locator('[data-rack-id="vcf-envelope"]'));
+  const layoutAfterDrag = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
+  assert.notEqual(layoutAfterDrag.indexOf("atoms"), 0);
+  assert.ok(Math.abs(layoutAfterDrag.indexOf("atoms") - layoutAfterDrag.indexOf("vcf-envelope")) === 1);
+  assert.deepEqual(await rackState(), beforeMove);
+  const movedOrder = await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order);
+  assert.equal(Number(movedOrder), layoutAfterDrag.indexOf("atoms"));
+  const afterPosition = await page.locator('[data-rack-id="atoms"]').boundingBox();
+  assert.ok(beforePosition.x !== afterPosition.x || beforePosition.y !== afterPosition.y);
+  await page.waitForFunction(() => {
+    const board = document.querySelector(".patchbay-board");
+    const port = board.querySelector('[data-port="molecule.atoms.out"]').getBoundingClientRect();
+    const bounds = board.getBoundingClientRect();
+    const cable = board.querySelector('.patch-cable-hit[data-from="molecule.atoms.out"]');
+    const point = cable.getPointAtLength(0);
+    return Math.abs(point.x - (port.left + port.width / 2 - bounds.left)) < 1 &&
+      Math.abs(point.y - (port.top + port.height / 2 - bounds.top)) < 1;
+  });
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), movedOrder);
+  await page.reload();
+  await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), movedOrder);
+  await page.getByRole("button", { name: "Move Atomic layer module" }).focus();
+  await page.keyboard.press("ArrowRight");
+  const layoutAfterKeyboard = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
+  assert.equal(layoutAfterKeyboard.indexOf("atoms"), layoutAfterDrag.indexOf("atoms") + 1);
+  await page.getByRole("button", { name: "Move 8-channel mixer module" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  const layoutAfterMixer = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
+  assert.equal(layoutAfterMixer.indexOf("mixer"), layoutAfterKeyboard.indexOf("mixer") - 1);
+  await page.getByRole("button", { name: "Reset layout" }).click();
+  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), "0");
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -823,59 +867,13 @@ try {
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: originalViewport.height });
-    const layout = await page.evaluate(() => {
-      const bounds = name => document.querySelector(`.patch-module-${name}`).getBoundingClientRect();
-      const groups = [["vcf-envelope", "adsr", "vco", "vco2"], ["lfo", "lfo2", "lfo3"],
-        ["vcf", "vcf2", "vcf3"], ["vca", "vca2", "vca3"]];
-      return groups.map(group => group.map(name => {
-        const rect = bounds(name);
-        return { x: rect.x, y: rect.y, right: rect.right, width: rect.width };
-      }));
-    });
-    for (const group of layout) {
-      assert.ok(group.every((rect, index) => !index ||
-        (Math.abs(rect.y - group[0].y) < 1 && rect.x >= group[index - 1].right)),
-      `Modules should be grouped side by side at ${width}px: ${JSON.stringify(group)}`);
-      assert.ok(group.every(rect => rect.width < 400), `Compact modules at ${width}px: ${JSON.stringify(group)}`);
-    }
-    const tempoAndAcid = await page.evaluate(() => {
-      const tempo = document.querySelector(".patch-module-tempo").getBoundingClientRect();
-      const acid = document.querySelector(".patch-module-acid").getBoundingClientRect();
-      const molecule = document.querySelector(".patch-module-molecule").getBoundingClientRect();
-      const knobs = [...document.querySelectorAll(".patch-module-acid .knob-control")]
-        .map(knob => {
-          const rect = knob.getBoundingClientRect();
-          return { top: rect.top, left: rect.left, right: rect.right };
-        });
-      return { tempo: { top: tempo.top, right: tempo.right, bottom: tempo.bottom },
-        acid: { top: acid.top, left: acid.left, right: acid.right, bottom: acid.bottom },
-        molecule: { top: molecule.top, left: molecule.left, bottom: molecule.bottom }, knobs };
-    });
-    assert.ok(Math.abs(tempoAndAcid.tempo.top - tempoAndAcid.acid.top) < 1 &&
-      Math.abs(tempoAndAcid.tempo.bottom - tempoAndAcid.acid.bottom) < 1 &&
-      tempoAndAcid.tempo.right <= tempoAndAcid.acid.left, `Tempo and acid layout at ${width}px`);
-    assert.ok(Math.abs(tempoAndAcid.molecule.top - tempoAndAcid.tempo.top) < 1 &&
-      Math.abs(tempoAndAcid.molecule.bottom - tempoAndAcid.tempo.bottom) < 1 &&
-      tempoAndAcid.acid.right <= tempoAndAcid.molecule.left, `Molecule layout at ${width}px`);
-    assert.equal(tempoAndAcid.knobs.length, 4);
-    assert.ok(tempoAndAcid.knobs.every(knob => Math.abs(knob.top - tempoAndAcid.knobs[0].top) < 1 &&
-      knob.left >= tempoAndAcid.acid.left && knob.right <= tempoAndAcid.acid.right),
-    `Acid knobs should fit on one row at ${width}px`);
     const unevenRows = await page.evaluate(() => {
-      const grids = document.querySelectorAll(".patch-mix-engine .layer-grid, .patch-rack-controls, " +
-        ".patch-rack-controls .synth-voice-grid, .patch-rack-controls .fx-grid");
-      return [...grids].flatMap(grid => {
-        const children = grid.matches(".synth-voice-grid")
-          ? [...grid.querySelectorAll(".synth-envelope-stack > .patch-module, .module-control-grid > .patch-module")]
-          : [...grid.children];
-        const modules = children.filter(element =>
-          element.matches(".patch-module, .layer-card")).map(element => ({
+        const modules = [...document.querySelectorAll("[data-rack-id]")].map(element => ({
           name: element.className, top: element.getBoundingClientRect().top,
           bottom: element.getBoundingClientRect().bottom,
         }));
         return modules.filter(module => modules.some(other =>
           Math.abs(other.top - module.top) < 1 && Math.abs(other.bottom - module.bottom) > 1));
-      });
     });
     assert.deepEqual(unevenRows, [], `Modules in each row should have equal height at ${width}px`);
     const misplacedJacks = await page.evaluate(() =>
@@ -919,19 +917,6 @@ try {
     assert.equal(await page.locator(`[data-port="drums.${name}.out"]`).count(), 1);
     assert.equal(await page.locator(`[data-port="drums.${name}.level"]`).count(), 1);
   }
-  assert.ok(await page.evaluate(() => {
-    const filter = [...document.querySelectorAll("h2")].find(node => node.textContent === "Filter & effects").closest("section");
-    const tempo = [...document.querySelectorAll("h2")].find(node => node.textContent === "Tempo").closest("section");
-    const sequencer = document.querySelector(".sequencer-grid").closest("section");
-    const drums = document.querySelector(".patch-module-drums");
-    const mixer = document.querySelector(".patch-module-mixer");
-    const acid = document.querySelector(".patch-module-acid");
-    const molecule = document.querySelector(".patch-module-molecule");
-    return filter.nextElementSibling === tempo && tempo.nextElementSibling === acid &&
-      acid.nextElementSibling === molecule && molecule.nextElementSibling === mixer &&
-      mixer.nextElementSibling === sequencer &&
-      sequencer.nextElementSibling === drums;
-  }));
   for (const [layer, label] of [["Atomic layer", "MOLECULE Atoms out output"],
     ["IR peaks", "MOLECULE IR peaks out output"],
     ["IR background", "MOLECULE IR background out output"]]) {
@@ -1167,6 +1152,7 @@ try {
   await rackOctave.press("ArrowRight");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
   await page.getByLabel("Kick step 1", { exact: true }).click();
+  assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   const channelFader = page.getByLabel("Channel 8 level", { exact: true });
   await channelFader.focus();
   await channelFader.press("Home");
@@ -1178,8 +1164,19 @@ try {
   const secondOctave = page.locator(".patch-module-vco2").getByLabel("Octave", { exact: true });
   await secondOctave.dblclick();
   await secondOctave.press("ArrowRight");
+  await page.evaluate(() => {
+    window.testSaveComplete = false;
+    const notice = document.querySelector(".topbar .notice");
+    const observer = new MutationObserver(() => {
+      if (notice.textContent === "Project saved.") {
+        window.testSaveComplete = true;
+        observer.disconnect();
+      }
+    });
+    observer.observe(notice, { childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Save project" }).click();
-  await page.getByText("Project saved.").waitFor();
+  await page.waitForFunction(() => window.testSaveComplete);
   const modularProject = JSON.parse(await readFile(projectPath, "utf8"));
   assert.equal(modularProject.audio.mode, "modular");
   assert.equal(modularProject.audio.patchbay.source, "molecule");

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { mixerChannelCount } from "../audio/patchbay.js";
 import Knob from "./Knob.js";
 
-export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
+export default function Mixer({ audio, onAudio, renderJack, getLevels, moduleProps, renderHandle }) {
   const meters = useRef([]);
   useEffect(() => {
     let frame;
@@ -34,7 +34,8 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
     <span />
   </div>;
 
-  return <section className="card patch-module patch-module-mixer">
+  return <section className="card patch-module patch-module-mixer" {...moduleProps("mixer")}>
+    {renderHandle("mixer", "8-channel mixer")}
     <div className="card-heading"><div><p className="eyebrow">AUDIO MIXING</p><h2>8-channel mixer</h2></div></div>
     <p className="hint">Patch audio to a channel input. Legacy mixer input routes sources to channels 1–8.</p>
     <div className="mixer-scroll"><div className="mixer-strips">

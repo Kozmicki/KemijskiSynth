@@ -139,24 +139,26 @@ nav { display: grid; gap: 5px; }
 .patchbay-board { position: relative; min-width: 930px; }
 .patch-mix-engine { position: relative; z-index: 2; padding: 10px 8px; }
 .patch-mix-engine .layer-card { display: flex; flex-direction: column; }
-.patch-rack-controls { position: relative; z-index: 2; display: grid; grid-template-columns: 180px minmax(0, 1fr) 190px; gap: 12px; padding: 10px 8px; }
-.patch-rack-controls > * { grid-column: 1 / -1; min-width: 0; }
-.patch-rack-controls > .patch-module-tempo { grid-column: 1; }
-.patch-rack-controls > .patch-module-acid { grid-column: 2; margin-bottom: 0; }
-.patch-rack-controls > .patch-module-molecule { grid-column: 3; }
+.patch-rack-controls { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding: 10px 8px; }
+.patch-rack-controls .patch-mix-engine, .patch-rack-controls .layer-grid,
+.patch-rack-controls .synth-voice-grid, .patch-rack-controls .synth-envelope-stack,
+.patch-rack-controls .synth-voice-grid > .card, .patch-rack-controls .module-control-grid,
+.patch-rack-controls > .card:not(.patch-module), .patch-rack-controls .fx-grid { display: contents; }
+.patch-rack-controls .patch-mix-engine > .card-heading,
+.patch-rack-controls .synth-voice-grid > .card > .hint,
+.patch-rack-controls > .card:not(.patch-module) > .card-heading,
+.patch-rack-controls > .card:not(.patch-module) > .hint { display: none; }
+.patch-rack-controls .patch-module-acid { margin-bottom: 0; }
 .patch-module-acid .acid-knobs { display: flex; gap: 8px; }
 .patch-module-acid .acid-knobs > .knob-grid { flex: 1; min-width: 0; }
-.patch-rack-controls .synth-voice-grid, .patch-rack-controls .fx-grid {
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;
-}
-.patch-rack-controls .synth-envelope-stack, .patch-rack-controls .synth-voice-grid > .card,
-.patch-rack-controls .module-control-grid { display: contents; }
-.patch-rack-controls .synth-voice-grid > .card-heading,
-.patch-rack-controls .synth-voice-grid > .card > .hint { grid-column: 1 / -1; }
-.patch-rack-controls .patch-module-lfo, .patch-rack-controls .patch-module-vca,
-.patch-rack-controls .patch-module-eq { grid-column-start: 1; }
 .patch-rack-controls .module-control-panel.patch-module, .patch-rack-controls .fx-card.patch-module { padding: 10px; }
-.patch-rack-controls .patch-module-vcamixer { grid-column: span 2; }
+.patch-rack-controls .patch-module-vcamixer, .patch-rack-controls .patch-module-acid { grid-column: span 2; }
+.patch-rack-controls .patch-module-mixer, .patch-rack-controls .patch-module-seq,
+.patch-rack-controls .patch-module-drums { grid-column: 1 / -1; }
+.rack-drag-handle { align-self: flex-end; padding: 4px 8px; margin-bottom: 8px; color: #b7c9da; font-size: 10px; cursor: grab; touch-action: none; user-select: none; }
+.rack-drag-handle:active { cursor: grabbing; }
+[data-rack-drop="true"] { outline: 2px solid var(--mint); outline-offset: -2px; }
+[data-rack-moving="true"] { opacity: .65; }
 .drum-row { display: grid; grid-template-columns: 85px 76px minmax(0, 1fr); align-items: center; gap: 8px; margin: 8px 0; }
 .drum-steps { display: grid; grid-template-columns: repeat(16, minmax(28px, 1fr)); gap: 4px; }
 .drum-step { min-height: 38px; padding: 6px 2px; border-radius: 6px; background: #101a28; color: #9eacc1; font-size: 11px; font-weight: 700; }

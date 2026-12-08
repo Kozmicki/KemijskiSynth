@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { patchPorts, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../audio/patchbay.js";
 import { randomizeKnobs } from "../audio/randomizeKnobs.js";
 import MixEngine from "./MixEngine.js";
@@ -7,6 +7,25 @@ const portById = new Map(patchPorts.map(port => [port.id, port]));
 const cableKey = cables => cables.map(cable => `${cable.from}>${cable.to}`).sort().join("|");
 const uniquePresets = patchPresets.filter((preset, index) =>
   patchPresets.findIndex(other => cableKey(other.cables) === cableKey(preset.cables)) === index);
+const layoutKey = "chem-music-studio-rack-layout";
+const defaultLayout = ["atoms", "peaks", "background", "vcf-envelope", "adsr", "vco", "vco2", "sub",
+  "noise", "lfo", "lfo2", "lfo3", "vcf", "vcf2", "vcf3", "vca", "vca2", "vca3", "vcamixer",
+  "eq", "distortion", "chorus", "phaser", "delay", "reverb", "gate", "output", "tempo", "acid",
+  "molecule", "mixer", "seq", "drums"];
+
+function loadLayout() {
+  try {
+    const stored = window.localStorage.getItem(layoutKey);
+    if (stored === null) return { order: defaultLayout, error: "" };
+    const saved = JSON.parse(stored);
+    if (!Array.isArray(saved) || saved.some(id => typeof id !== "string") ||
+        new Set(saved).size !== saved.length) throw new Error("Invalid saved rack layout.");
+    const known = saved.filter(id => defaultLayout.includes(id));
+    return { order: [...known, ...defaultLayout.filter(id => !known.includes(id))], error: "" };
+  } catch (exception) {
+    return { order: defaultLayout, error: `Could not load rack layout: ${exception.message}` };
+  }
+}
 
 function cablePath(start, end) {
   const bend = Math.max(38, Math.abs(end.x - start.x) * 0.4);
@@ -18,11 +37,15 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   const audioRef = useRef(audio);
   audioRef.current = audio;
   const portElements = useRef(new Map());
+  const moduleDrag = useRef(null);
   const [positions, setPositions] = useState({});
   const [dragging, setDragging] = useState(null);
   const [pointer, setPointer] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [layout, setLayout] = useState(loadLayout);
+  const [moving, setMoving] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
   const cables = audio.patchbay.cables;
   const selectedPreset = uniquePresets.find(preset => cableKey(preset.cables) === cableKey(cables))?.id || "custom";
 
@@ -49,7 +72,107 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       observer.disconnect();
       window.removeEventListener("resize", measurePorts);
     };
-  }, [cables]);
+  }, [cables, layout.order]);
+
+  function saveLayout(order) {
+    try {
+      window.localStorage.setItem(layoutKey, JSON.stringify(order));
+      setLayout({ order, error: "" });
+    } catch (exception) {
+      setLayout({ order, error: `Could not save rack layout: ${exception.message}` });
+    }
+  }
+
+  function moveModule(id, target, after = false) {
+    if (id === target || !layout.order.includes(id) || !layout.order.includes(target)) return;
+    const next = layout.order.filter(item => item !== id);
+    next.splice(next.indexOf(target) + (after ? 1 : 0), 0, id);
+    saveLayout(next);
+    setMessage(`Moved ${id} ${after ? "after" : "before"} ${target}.`);
+  }
+
+  function moduleProps(id) {
+    return { "data-rack-id": id, style: { order: layout.order.indexOf(id) },
+      "data-rack-drop": dropTarget === id || undefined, "data-rack-moving": moving === id || undefined };
+  }
+
+  function renderHandle(id, label) {
+    return <button type="button" className="rack-drag-handle"
+      aria-label={`Move ${label} module`} title="Drag to move; use arrow keys to reorder"
+      onPointerDown={event => {
+        if (event.button !== 0) return;
+        moduleDrag.current = { id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+          x: event.clientX, y: event.clientY, active: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={event => {
+        const drag = moduleDrag.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 5) {
+          drag.active = true;
+          setMoving(id);
+        }
+        if (drag.active) updateDropTarget(drag.x, drag.y);
+      }}
+      onPointerUp={event => {
+        const drag = moduleDrag.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const target = moduleAtPoint(event.clientX, event.clientY);
+        if (drag.active && target) {
+          const rect = target.getBoundingClientRect();
+          moveModule(id, target.dataset.rackId, event.clientX > rect.left + rect.width / 2);
+        }
+        moduleDrag.current = null;
+        setMoving(null);
+        setDropTarget(null);
+      }}
+      onPointerCancel={() => { moduleDrag.current = null; setMoving(null); setDropTarget(null); }}
+      onLostPointerCapture={() => { moduleDrag.current = null; setMoving(null); setDropTarget(null); }}
+      onKeyDown={event => {
+        const direction = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 :
+          ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : 0;
+        if (!direction) return;
+        event.preventDefault();
+        const target = layout.order[layout.order.indexOf(id) + direction];
+        if (target) moveModule(id, target, direction > 0);
+      }}><span aria-hidden="true">⋮⋮</span> Move</button>;
+  }
+
+  function moduleAtPoint(x, y) {
+    const target = document.elementFromPoint(x, y)?.closest("[data-rack-id]");
+    return target && board.current?.contains(target) ? target : null;
+  }
+
+  function updateDropTarget(x, y) {
+    setDropTarget(moduleAtPoint(x, y)?.dataset.rackId || null);
+  }
+
+  useEffect(() => {
+    if (!moving) return;
+    let frame;
+    const scroll = () => {
+      const drag = moduleDrag.current;
+      if (!drag) return;
+      const workspace = board.current?.closest(".workspace");
+      if (workspace) {
+        const bounds = workspace.getBoundingClientRect();
+        if (drag.y < bounds.top + 60) workspace.scrollBy(0, -12);
+        else if (drag.y > bounds.bottom - 60) workspace.scrollBy(0, 12);
+      }
+      const rack = board.current?.parentElement;
+      if (rack) {
+        const bounds = rack.getBoundingClientRect();
+        if (drag.x < bounds.left + 40) rack.scrollBy(-12, 0);
+        else if (drag.x > bounds.right - 40) rack.scrollBy(12, 0);
+      }
+      updateDropTarget(drag.x, drag.y);
+      frame = requestAnimationFrame(scroll);
+    };
+    frame = requestAnimationFrame(scroll);
+    return () => cancelAnimationFrame(frame);
+  }, [moving]);
 
   function connect(from, to) {
     if (!from || !to) return;
@@ -177,11 +300,12 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         </label>
         <button onClick={() => setCables(randomPatchCables(audio.patchbay.source))}>Randomize cables</button>
         <button onClick={() => onAudio(randomizeKnobs(audio))}>Randomize knobs</button>
+        <button onClick={() => { saveLayout(defaultLayout); setMessage("Rack layout reset."); }}>Reset layout</button>
         <button onClick={savePattern}>Save cable pattern</button>
         <button onClick={loadPattern}>Load cable pattern</button>
       </div>
     </div>
-    <p className="hint">Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only: select the appropriate source and enable any required modules yourself.</p>
+    <p className="hint">Drag a module by its Move handle to rearrange the rack. Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only.</p>
     <div className="patchbay-scroll">
       <div className="patchbay-board" ref={board} onPointerMove={movePointer}
         onPointerDownCapture={disconnectCableAtPointer} onScrollCapture={measurePorts}>
@@ -206,11 +330,15 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
             className={`patch-cable-pending patch-cable-${portById.get(dragging).type}`}
             d={cablePath(positions[dragging], pointer)} />}
         </svg>)}
-        <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} renderJack={renderJack} />
-        <div className="patch-rack-controls">{renderControls(renderJack)}</div>
+        <div className="patch-rack-controls">
+          <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts}
+            renderJack={renderJack} moduleProps={moduleProps} renderHandle={renderHandle} />
+          {renderControls(renderJack, moduleProps, renderHandle)}
+        </div>
       </div>
     </div>
     {error && <p className="field-error" role="alert">{error}</p>}
+    {layout.error && <p className="field-error" role="alert">{layout.error}</p>}
     {message && <p className="hint" role="status">{message}</p>}
   </section>;
 }
