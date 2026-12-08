@@ -121,6 +121,14 @@ try {
   await page.keyboard.press("Enter");
   await accentCable.waitFor({ state: "detached" });
   assert.equal(await page.locator('[data-port="drums.accent.out"]').count(), 1);
+  for (const id of ["seq.gate.in", "seq.gate", "drums.gate.in", "drums.gate"]) {
+    assert.equal(await page.locator(`[data-port="${id}"]`).count(), 1, id);
+  }
+  for (const id of ["seq", "drums"]) {
+    const groups = page.locator(`[data-rack-id="${id}"] .sequencer-jacks > div`);
+    assert.equal(await groups.nth(0).locator(".patch-port-row.output").count(), 0);
+    assert.equal(await groups.nth(1).locator(".patch-port-row.input").count(), 0);
+  }
   await page.getByLabel("Drum pattern").selectOption("four-floor");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   await page.getByLabel("Accent step 1", { exact: true }).click();
@@ -179,7 +187,27 @@ try {
   await page.getByRole("button", { name: "Stop drums" }).click();
   await page.waitForTimeout(300);
   assert.equal(await page.locator(".drum-step.playing").count(), 0);
+  await page.getByRole("button", { name: "Stop bass" }).click();
+  assert.equal(await page.getByText("PLAYING", { exact: true }).count(), 1);
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 2 signal level"]').getAttribute("aria-valuenow")) === 0,
+    null, { timeout: 10000 });
+  await page.getByRole("button", { name: "Play bass" }).click();
+  await page.getByRole("button", { name: "Stop bass" }).waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 2 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
   await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
+  await page.getByRole("button", { name: "Play bass" }).click();
+  await page.getByRole("button", { name: "Stop bass" }).waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[aria-label="Channel 2 signal level"]').getAttribute("aria-valuenow")) > 0,
+    null, { timeout: 10000 });
+  await page.getByRole("button", { name: "Play drums" }).click();
+  await page.getByRole("button", { name: "Stop drums" }).waitFor();
+  await page.getByRole("button", { name: "Stop bass" }).click();
+  await page.getByRole("button", { name: "Stop drums" }).waitFor();
+  await page.getByRole("button", { name: "Play bass" }).click();
+  await page.getByRole("button", { name: "Stop drums" }).click();
+  await page.getByRole("button", { name: "Stop bass" }).waitFor();
+  await page.getByRole("button", { name: "Stop bass" }).click();
   const lfo2 = page.locator('[data-rack-id="lfo2"]');
   for (const target of ["lfo2.rate", "lfo2.depth", "mixer.ch6.gain", "mixer.ch6.level", "env.attack"]) {
     const cables = page.locator(`.patch-cable-hit[data-to="${target}"]`);
@@ -748,6 +776,35 @@ try {
     accentGate.patchbay.cables.push({ from: "drums.accent.out", to: "env.gate" });
     const accentGateWav = await engine.exportWav({}, null, accentGate);
     results.accentGate = [windowHasAudio(accentGateWav, 0, 0.15), windowHasAudio(accentGateWav, 0.2, 0.3)];
+    const gatedBass = structuredClone(drumOnly);
+    gatedBass.fx.distortion.enabled = false;
+    gatedBass.attack = 0.01;
+    gatedBass.release = 0.01;
+    gatedBass.sequencer.steps.forEach(step => { step.enabled = true; });
+    gatedBass.drums.kick.fill(false);
+    gatedBass.drums.kick[0] = true;
+    gatedBass.patchbay.cables = [{ from: "seq.audio", to: "mixer.ch2.in" },
+      { from: "mixer.out", to: "output.in" }, { from: "drums.gate", to: "seq.gate.in" }];
+    const gatedBassWav = await engine.exportWav({}, null, gatedBass);
+    const bassSamples = new DataView(gatedBassWav.buffer, gatedBassWav.byteOffset);
+    const peak = (start, end) => {
+      let value = 0;
+      for (let offset = 44 + Math.round(start * 44100) * 4; offset < 44 + Math.round(end * 44100) * 4; offset += 2) {
+        value = Math.max(value, Math.abs(bassSamples.getInt16(offset, true)));
+      }
+      return value;
+    };
+    results.gatedBass = [peak(0, 0.035), peak(0.06, 0.075), peak(0.12, 0.18)];
+    const gatedDrums = structuredClone(drumOnly);
+    gatedDrums.fx.distortion.enabled = false;
+    gatedDrums.sequencer.steps[0].enabled = true;
+    gatedDrums.drums.kick.fill(false);
+    gatedDrums.drums.kick[2] = true;
+    gatedDrums.patchbay.cables.push({ from: "seq.gate", to: "drums.gate.in" });
+    const blockedDrumsWav = await engine.exportWav({}, null, gatedDrums);
+    gatedDrums.drums.kick[0] = true;
+    const enabledDrumsWav = await engine.exportWav({}, null, gatedDrums);
+    results.gatedDrums = [windowHasAudio(blockedDrumsWav, 0, 0.3), windowHasAudio(enabledDrumsWav, 0, 0.3)];
     const individualDrum = structuredClone(drumOnly);
     individualDrum.patchbay.cables = [{ from: "drums.kick.out", to: "output.in" }];
     results.individualDrum = (await engine.exportWav({}, null, individualDrum)).slice(44).some(Boolean);
@@ -782,6 +839,10 @@ try {
     drumGate.patchbay.cables = drumGate.patchbay.cables.filter(cable => cable.from !== "seq.gate");
     drumGate.patchbay.cables.push({ from: "drums.kick.gate", to: "env.gate" });
     results.drumGate = (await engine.exportWav({}, null, drumGate)).slice(44).some(value => value !== 0);
+    const drumMasterGate = structuredClone(drumGate);
+    drumMasterGate.patchbay.cables = drumMasterGate.patchbay.cables.map(cable =>
+      cable.from === "drums.kick.gate" ? { ...cable, from: "drums.gate" } : cable);
+    results.drumMasterGate = (await engine.exportWav({}, null, drumMasterGate)).slice(44).some(Boolean);
     const denseDrums = structuredClone(drumOnly);
     Object.values(denseDrums.drums).forEach(steps => steps.fill(true));
     results.denseDrums = (await engine.exportWav({}, null, denseDrums)).slice(44).some(value => value !== 0);
@@ -1090,6 +1151,10 @@ try {
   assert.deepEqual(results.accentInputs["seq.gate"], [false, false, true]);
   assert.deepEqual(results.accentInputs["drums.snare.gate"], [false, true, true]);
   assert.deepEqual(results.accentGate, [false, true]);
+  assert.ok(results.gatedBass[0] > 1000 && results.gatedBass.slice(1).every(value => value < results.gatedBass[0] * 0.01),
+    `Bass master gate: ${JSON.stringify(results.gatedBass)}`);
+  assert.deepEqual(results.gatedDrums, [false, true]);
+  assert.ok(results.drumMasterGate);
   assert.ok(results.drumPlayback);
   assert.deepEqual(results.drumTiming, { early: true, late: false, later: true });
   assert.ok(results.drumGate);

@@ -52,7 +52,8 @@ export const patchPorts = [
   { id: "lfo.cv", module: "LFO", label: "CV out", direction: "output", type: "cv" },
   { id: "lfo.rate", module: "LFO", label: "Rate CV", direction: "input", type: "cv" },
   { id: "seq.pitch", module: "SEQ", label: "Pitch CV", direction: "output", type: "cv" },
-  { id: "seq.gate", module: "SEQ", label: "Gate out", direction: "output", type: "gate" },
+  { id: "seq.gate.in", module: "SEQ", label: "Master gate", direction: "input", type: "gate" },
+  { id: "seq.gate", module: "SEQ", label: "Master gate", direction: "output", type: "gate" },
   { id: "seq.audio", module: "SEQ", label: "Bass audio", direction: "output", type: "audio" },
   { id: "tempo.clock", module: "TEMPO", label: "Clock out", direction: "output", type: "gate" },
   { id: "mixer.in", module: "MIXER", label: "Audio in", direction: "input", type: "audio" },
@@ -107,6 +108,8 @@ export const patchPorts = [
   { id: "vco2.out", module: "VCO 2", label: "Audio out", direction: "output", type: "audio" },
   { id: "vco2.pitch", module: "VCO 2", label: "1V/oct", direction: "input", type: "cv" },
   { id: "drums.out", module: "DRUMS", label: "Audio out", direction: "output", type: "audio" },
+  { id: "drums.gate.in", module: "DRUMS", label: "Master gate", direction: "input", type: "gate" },
+  { id: "drums.gate", module: "DRUMS", label: "Master gate", direction: "output", type: "gate" },
   { id: "drums.accent.in", module: "DRUMS", label: "Accent gate", direction: "input", type: "gate" },
   { id: "drums.accent.out", module: "DRUMS", label: "Accent gate", direction: "output", type: "gate" },
   ...Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) => ({
@@ -173,8 +176,11 @@ const allowedConnections = new Set([
   ...["lfo.cv", "lfo2.cv", "lfo3.cv"].flatMap(source =>
     ["attack", "decay", "sustain", "release"].map(parameter => `${source}>env.${parameter}`)),
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.gate>env.gate`),
+  "drums.gate>env.gate",
+  "tempo.clock>seq.gate.in", "drums.gate>seq.gate.in",
+  "tempo.clock>drums.gate.in", "seq.gate>drums.gate.in",
   "drums.accent.out>env.gate",
-  ...["seq.gate", "tempo.clock", ...["kick", "snare", "closedHat", "openHat"]
+  ...["seq.gate", "tempo.clock", "drums.gate", ...["kick", "snare", "closedHat", "openHat"]
     .map(name => `drums.${name}.gate`)].map(source => `${source}>drums.accent.in`),
 ]);
 const throughModules = {
@@ -385,6 +391,10 @@ export function validatePatchCables(cables) {
     inputCounts.set(cable.to, count);
     return { from: cable.from, to: cable.to };
   });
+  if (hasPatchCable(validated, "seq.gate", "drums.gate.in") &&
+      hasPatchCable(validated, "drums.gate", "seq.gate.in")) {
+    throw new Error("Sequencer gate feedback loops are not allowed.");
+  }
   const routes = new Map();
   for (const [from, to] of Object.entries(throughModules)) routes.set(from, [to]);
   for (const { from, to } of validated) {

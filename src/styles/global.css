@@ -200,6 +200,9 @@ nav { display: grid; gap: 5px; }
 .rack-jacks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 14px; }
 .rack-jacks, .mixer-strip-jacks { position: relative; padding-top: 20px; }
 .rack-jacks::before, .mixer-strip-jacks::before { content: ""; position: absolute; top: 10px; right: 0; left: 0; border-top: 1px solid #39465e; }
+.sequencer-jacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sequencer-jacks > div { display: flex; flex-wrap: wrap; gap: 4px 16px; align-content: start; }
+.sequencer-jacks > div:last-child { justify-content: flex-end; }
 .rack-jacks .patch-port-row { min-width: 100px; }
 .patch-module { --module-accent: var(--mint); display: flex; flex-direction: column; min-width: 0; min-height: 132px; padding: 12px; border: 1px solid #39465e; border-top: 3px solid var(--module-accent); border-radius: 9px; background: color-mix(in srgb, var(--module-accent) 7%, #192130); }
 .patch-module > .rack-jacks, .patch-mix-engine .layer-card > .rack-jacks { margin-top: auto; }

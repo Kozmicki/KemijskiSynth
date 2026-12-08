@@ -196,6 +196,13 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
     [{ from: "drums.accent.out", to: "env.gate" }]);
   assert.throws(() => validatePatchCables([{ from: "drums.accent.out", to: "drums.accent.in" }]),
     /Invalid or duplicate connection/);
+  for (const [from, to] of [["tempo.clock", "seq.gate.in"], ["drums.gate", "seq.gate.in"],
+    ["tempo.clock", "drums.gate.in"], ["seq.gate", "drums.gate.in"],
+    ["drums.gate", "env.gate"], ["drums.gate", "drums.accent.in"]]) {
+    assert.deepEqual(validatePatchCables([{ from, to }]), [{ from, to }]);
+  }
+  assert.throws(() => validatePatchCables([{ from: "seq.gate", to: "drums.gate.in" },
+    { from: "drums.gate", to: "seq.gate.in" }]), /gate feedback/);
   const extraRoute = [
     { from: "vco2.out", to: "mixer.in" }, { from: "mixer.out", to: "env.in" },
     { from: "env.out", to: "vcf2.in" }, { from: "vcf2.out", to: "vcf3.in" },

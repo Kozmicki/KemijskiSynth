@@ -14,7 +14,7 @@ function sequencerNoteName(note) {
 }
 
 export default function Synthesizer({ audio, onAudio, spectrum, counts, currentNote, getMixerLevels,
-  currentDrumStep, drumsPlaying, onToggleDrums, busy }) {
+  currentDrumStep, drumsPlaying, onToggleDrums, bassPlaying, onToggleBass, busy }) {
   const [selectedStep, setSelectedStep] = useState(0);
   const [drumMessage, setDrumMessage] = useState("");
   const [drumError, setDrumError] = useState("");
@@ -110,6 +110,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       eq: { ...audio.eq, low: mother ? 1 : 2, mid: 0, high: -1 } });
   };
   const jacks = (renderJack, ids) => renderJack && <div className="rack-jacks">{ids.map(renderJack)}</div>;
+  const sequencerJacks = (renderJack, inputs, outputs) => renderJack && <div className="rack-jacks sequencer-jacks">
+    <div>{inputs.map(renderJack)}</div><div>{outputs.map(renderJack)}</div>
+  </div>;
   const tempo = <div className="tempo-control">
     <Knob cv="tempo.bpm" label="Melody and effects tempo" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
       min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
@@ -522,6 +525,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {renderHandle && renderHandle("seq", "Bass sequencer", undefined, "32 steps")}
       <div className="card-heading">{!renderHandle && <div><p className="eyebrow">MONOPHONIC STEP SEQUENCER</p><h2>32 steps</h2></div>}
         <div className="sequence-selectors">
+          <button disabled={busy} onClick={onToggleBass}>{bassPlaying ? "Stop bass" : "Play bass"}</button>
           <select aria-label="Sequencer pattern" value={selectedPattern}
             onChange={event => selectSequencePattern(event.target.value)}>
             <option value="custom">Custom pattern</option>
@@ -563,7 +567,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <button onClick={() => setBassPreset(false)}>TB-303-inspired preset</button>
         <button onClick={() => setBassPreset(true)}>Mother-32-inspired preset</button>
       </div>
-      {jacks(renderJack, ["seq.pitch", "seq.gate", "seq.audio"])}
+      {sequencerJacks(renderJack, ["seq.gate.in"], ["seq.pitch", "seq.gate", "seq.audio"])}
     </section>}
     {renderJack && <section className="card patch-module patch-module-drums" {...moduleProps("drums")}>
       {renderHandle("drums", "Drum sequencer", undefined, "16-step drum sequencer")}
@@ -602,9 +606,11 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       </div>
       {drumError && <p className="field-error" role="alert">{drumError}</p>}
       {drumMessage && <p className="hint" role="status">{drumMessage}</p>}
-      {jacks(renderJack, [...Object.keys(audio.drums).flatMap(name =>
-        [`drums.${name}.out`, `drums.${name}.gate`, `drums.${name}.level`]),
-        "drums.accent.in", "drums.accent.out", "drums.out"])}
+      {sequencerJacks(renderJack, ["drums.gate.in", "drums.accent.in",
+        ...Object.keys(audio.drums).map(name => `drums.${name}.level`)],
+        ["drums.gate", ...Object.keys(audio.drums).flatMap(name =>
+        [`drums.${name}.out`, `drums.${name}.gate`]),
+        "drums.accent.out", "drums.out"])}
     </section>}
   </>;
 

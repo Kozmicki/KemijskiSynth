@@ -37,6 +37,7 @@ export default function App() {
     return randomizeKnobs(initial);
   });
   const [playback, setPlayback] = useState("stopped");
+  const [bassPlaying, setBassPlaying] = useState(false);
   const [drumsPlaying, setDrumsPlaying] = useState(false);
   const [currentDrumStep, setCurrentDrumStep] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -85,6 +86,7 @@ export default function App() {
     playToken.current++;
     engine.current.stop();
     setPlayback(state);
+    setBassPlaying(false);
     setDrumsPlaying(false);
     setCurrentDrumStep(null);
     setCurrentNote(null);
@@ -222,13 +224,15 @@ export default function App() {
     const token = ++playToken.current;
     setBusy(true);
     try {
-      if (audio.mode === "modular" && drumsPlaying && engine.current.graph?.modular) {
+      if (audio.mode === "modular" && engine.current.graph?.modular) {
         engine.current.setMusicEnabled(true);
+        engine.current.setBassEnabled(true);
       } else {
         await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
           { drumsEnabled: drumsPlaying, onDrumStep: setCurrentDrumStep });
       }
       if (token !== playToken.current) { engine.current.stop(); return; }
+      if (audio.mode === "modular" || audio.mode === "sequencer") setBassPlaying(true);
       setPlayback("playing");
       report("Playing active layers.");
     } catch (exception) {
@@ -321,7 +325,7 @@ export default function App() {
   async function toggleDrums() {
     if (busy || loadingSpectrum || audio.mode !== "modular") return;
     if (drumsPlaying) {
-      if (playback === "playing") {
+      if (playback === "playing" || bassPlaying) {
         engine.current.setDrumsEnabled(false);
         setDrumsPlaying(false);
         setCurrentDrumStep(null);
@@ -338,6 +342,32 @@ export default function App() {
       if (token !== playToken.current) { engine.current.stop(); return; }
       setDrumsPlaying(true);
       report("Drums playing.");
+    } catch (exception) {
+      if (token === playToken.current) fail(exception);
+    } finally { setBusy(false); }
+  }
+
+  async function toggleBass() {
+    if (busy || loadingSpectrum) return;
+    if (audio.mode !== "modular") { togglePlayback(); return; }
+    if (bassPlaying) {
+      if (playback === "playing" || drumsPlaying) {
+        engine.current.setBassEnabled(false);
+        setBassPlaying(false);
+        setCurrentNote(null);
+      } else stopAll();
+      return;
+    }
+    if (parsed.error) { fail(new Error(parsed.error)); return; }
+    const token = ++playToken.current;
+    setBusy(true);
+    try {
+      if (engine.current.graph?.modular) engine.current.setBassEnabled(true);
+      else await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
+        { musicEnabled: false, bassEnabled: true, drumsEnabled: false, onDrumStep: setCurrentDrumStep });
+      if (token !== playToken.current) { engine.current.stop(); return; }
+      setBassPlaying(true);
+      report("Bass playing.");
     } catch (exception) {
       if (token === playToken.current) fail(exception);
     } finally { setBusy(false); }
@@ -367,7 +397,8 @@ export default function App() {
           <Synthesizer audio={audio} onAudio={changeAudio} spectrum={spectrum} counts={parsed.counts}
             currentNote={currentNote} getMixerLevels={() => engine.current.mixerLevels()}
             currentDrumStep={currentDrumStep} drumsPlaying={drumsPlaying}
-            onToggleDrums={toggleDrums} busy={busy || loadingSpectrum} />
+            onToggleDrums={toggleDrums} bassPlaying={bassPlaying} onToggleBass={toggleBass}
+            busy={busy || loadingSpectrum} />
           {spectrum && <SpectrumViewer spectrum={spectrum} onLibrary={() => setPage("library")} />}
         </>}
         {page === "elements" && <><PeriodicTable counts={parsed.counts} selected={selectedElement} currentNote={currentNote} onElement={chooseElement} />{editor}</>}

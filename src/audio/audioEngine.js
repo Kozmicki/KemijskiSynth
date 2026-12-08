@@ -135,10 +135,13 @@ function activeDrumGate(settings) {
   const accentInputActive = hasPatchCable(cables, "tempo.clock", "drums.accent.in") ||
     (hasPatchCable(cables, "seq.gate", "drums.accent.in") &&
       settings.sequencer.steps.slice(0, settings.sequencer.length).some(step => step.enabled)) ||
+    (hasPatchCable(cables, "drums.gate", "drums.accent.in") &&
+      Object.keys(settings.drums).some(activeTrack)) ||
     Object.keys(settings.drums).some(name =>
       activeTrack(name) && hasPatchCable(cables, `drums.${name}.gate`, "drums.accent.in"));
   return Object.keys(settings.drums).some(name =>
-    activeTrack(name) && hasPatchCable(cables, `drums.${name}.gate`, "env.gate")) ||
+    activeTrack(name) && (hasPatchCable(cables, `drums.${name}.gate`, "env.gate") ||
+      hasPatchCable(cables, "drums.gate", "env.gate"))) ||
     (hasPatchCable(cables, "drums.accent.out", "env.gate") &&
       (settings.drumAccents.some(Boolean) || accentInputActive));
 }
@@ -389,7 +392,7 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
 }
 
 function createModularGraph(plan, settings, startTime, stopTime, sequence, onNote = null,
-  { musicEnabled = true, drumsEnabled = true, onDrumStep = null } = {}) {
+  { musicEnabled = true, bassEnabled = musicEnabled, drumsEnabled = true, onDrumStep = null } = {}) {
   const nodes = [];
   const keep = node => { nodes.push(node); return node; };
   const cables = settings.patchbay.cables;
@@ -842,12 +845,17 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   };
   const musicGates = [];
   for (const id of ["vco.out", "vco2.out", "sub.out", "noise.out", "molecule.out",
-    "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out", "seq.audio"]) {
+    "molecule.atoms.out", "molecule.peaks.out", "molecule.background.out"]) {
     if (!ports[id]) continue;
     const gate = keep(new Tone.Gain(musicEnabled ? 1 : 0));
     ports[id].connect(gate);
     ports[id] = gate;
     musicGates.push(gate);
+  }
+  const bassGate = keep(new Tone.Gain(bassEnabled ? 1 : 0));
+  if (ports["seq.audio"]) {
+    ports["seq.audio"].connect(bassGate);
+    ports["seq.audio"] = bassGate;
   }
   for (const { from, to } of cables) {
     const target = to === "mixer.in" ? mixerChannels[legacyMixerChannels[from]]?.input : ports[to];
@@ -866,7 +874,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }
   const graph = {
     modular: true, nodes, master, analyser, mixer, mixerGain, mixerPan, mixerChannels, mixerMasterMeter,
-    musicEnabled, drumsEnabled, drumStepGeneration: 0, musicGates,
+    musicEnabled, bassEnabled, drumsEnabled, drumStepGeneration: 0, bassStepGeneration: 0, musicGates, bassGate,
     drumOutputs, bassSynth, extraVcas, vcaMixerChannels, envelope, filter, filterInput, filterOutput,
     dry, filtered, vca, vcaOutput, outputLevel, eq, distortion, chorus, chorusRate, chorusWet, chorusDepthGain,
     phaser, delay, reverb, gate,
@@ -957,12 +965,18 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }, "16n"));
   clockLoop.start(0);
   let index = 0;
+  let drumIndex = 0;
   let sequencerGateEnd = -Infinity;
   const loop = keep(new Tone.Loop(time => {
     const current = graph.settings;
     if (current.bpm === 0) return;
     const sequenceIndex = index % sequence.notes.length;
-    if (!graph.musicEnabled) { index++; return; }
+    const drumMasterGate = graph.drumsEnabled &&
+      Object.values(current.drums).some(steps => steps[drumIndex % 16]);
+    const bassGateInput = !cables.some(cable => cable.to === "seq.gate.in") ||
+      hasPatchCable(cables, "tempo.clock", "seq.gate.in") ||
+      (hasPatchCable(cables, "drums.gate", "seq.gate.in") && drumMasterGate);
+    if (!graph.bassEnabled || !bassGateInput) { index++; return; }
     const note = current.sequencer.steps[sequenceIndex].enabled
       ? sequencerNote(current.sequencer.steps[sequenceIndex], sequenceIndex)
       : { ...sequence.notes[sequenceIndex], enabled: false };
@@ -971,7 +985,9 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       return;
     }
     const interval = 30 / transport.bpm.getValueAtTime(time);
-    sequencerGateEnd = time + interval * 0.8;
+    const gateDuration = hasPatchCable(cables, "tempo.clock", "seq.gate.in") ? interval * 0.25 :
+      hasPatchCable(cables, "drums.gate", "seq.gate.in") ? interval * 0.4 : interval * 0.8;
+    sequencerGateEnd = time + gateDuration;
     const accented = note.accent ?? index % 4 === 0;
     const accentAmount = current.acid.enabled
       ? sampleControl("acid.accent", current.acid.accent, 0, 1, time, current) : 0.35;
@@ -983,11 +999,11 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       : sampleControl("vco.portamento", current.synth.portamento, 0, 0.5, time, current);
     if (bassSynth) {
       const previousFrequency = bassSynth.frequency.getValueAtTime(time);
-      bassSynth.triggerAttackRelease(note.frequency, interval * 0.8, time, velocity);
+      bassSynth.triggerAttackRelease(note.frequency, gateDuration, time, velocity);
       if ((note.slide || glideTime > 0) && index > 0) {
         bassSynth.frequency.cancelScheduledValues(time);
         bassSynth.frequency.setValueAtTime(previousFrequency, time);
-        bassSynth.frequency.linearRampToValueAtTime(note.frequency, time + Math.min(glideTime, interval * 0.8));
+        bassSynth.frequency.linearRampToValueAtTime(note.frequency, time + Math.min(glideTime, gateDuration));
       }
     }
     if (pitchConnected) {
@@ -996,7 +1012,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       const previousFrequency = oscillator.frequency.getValueAtTime(time);
       oscillator.frequency.cancelScheduledValues(time);
       if ((note.slide || glideTime > 0) && index > 0) {
-        const slideTime = Math.min(glideTime, interval * 0.8);
+        const slideTime = Math.min(glideTime, gateDuration);
         oscillator.frequency.setValueAtTime(previousFrequency, time);
         oscillator.frequency.linearRampToValueAtTime(frequency, time + slideTime);
         subOscillator.frequency.setValueAtTime(previousFrequency / 2, time);
@@ -1012,18 +1028,19 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       secondVco.frequency.setValueAtTime(note.frequency * 2 ** (octave + semitone / 12 + fine / 1200), time);
     }
     if (hasPatchCable(current.patchbay.cables, "seq.gate", "env.gate")) {
-      triggerEnvelopes(time, interval * 0.8, velocity, current);
+      triggerEnvelopes(time, gateDuration, velocity, current);
     }
     if (onNote) {
+      const generation = graph.bassStepGeneration;
       Tone.getDraw().schedule(() => {
-        if (graph.musicEnabled && graph.settings.bpm > 0 && !graph.settings.muted &&
+        if (generation === graph.bassStepGeneration && graph.bassEnabled &&
+            graph.settings.bpm > 0 && !graph.settings.muted &&
             graph.outputLevel.gain.value > 0) onNote(note);
       }, time);
     }
     index++;
   }, "8n"));
   loop.start(0);
-  let drumIndex = 0;
   const drumLoop = keep(new Tone.Loop(time => {
     const current = graph.settings;
     if (current.bpm === 0) return;
@@ -1035,14 +1052,25 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
         if (generation === graph.drumStepGeneration && graph.drumsEnabled && graph.settings.bpm > 0) onDrumStep(step);
       }, time);
     }
+    const drumGateInput = !cables.some(cable => cable.to === "drums.gate.in") ||
+      hasPatchCable(cables, "tempo.clock", "drums.gate.in") ||
+      (graph.bassEnabled && time < sequencerGateEnd &&
+        hasPatchCable(cables, "seq.gate", "drums.gate.in"));
+    if (!drumGateInput) return;
     const accentInput = hasPatchCable(cables, "tempo.clock", "drums.accent.in") ||
-      (graph.musicEnabled && time < sequencerGateEnd &&
+      (graph.bassEnabled && time < sequencerGateEnd &&
         hasPatchCable(cables, "seq.gate", "drums.accent.in")) ||
+      (Object.values(current.drums).some(steps => steps[step]) &&
+        hasPatchCable(cables, "drums.gate", "drums.accent.in")) ||
       Object.keys(drums).some(name => current.drums[name][step] &&
         hasPatchCable(cables, `drums.${name}.gate`, "drums.accent.in"));
     const accented = current.drumAccents[step] || accentInput;
     const velocity = accented ? current.drumAccentVolume / 2 : 0.5;
     if (accented && hasPatchCable(cables, "drums.accent.out", "env.gate")) {
+      triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.8, 1, current);
+    }
+    if (Object.values(current.drums).some(steps => steps[step]) &&
+        hasPatchCable(cables, "drums.gate", "env.gate")) {
       triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.8, 1, current);
     }
     for (const [name, drum] of Object.entries(drums)) {
@@ -1395,6 +1423,13 @@ export class AudioEngine {
     if (!this.graph?.modular) throw new Error("Independent playback requires a modular graph.");
     this.graph.musicEnabled = enabled;
     for (const gate of this.graph.musicGates) gate.gain.rampTo(enabled ? 1 : 0, 0.01);
+  }
+
+  setBassEnabled(enabled) {
+    if (!this.graph?.modular) throw new Error("Independent playback requires a modular graph.");
+    if (this.graph.bassEnabled !== enabled) this.graph.bassStepGeneration++;
+    this.graph.bassEnabled = enabled;
+    this.graph.bassGate.gain.rampTo(enabled ? 1 : 0, 0.01);
   }
 
   setDrumsEnabled(enabled) {
