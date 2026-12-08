@@ -37,17 +37,13 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
   return <section className="card patch-module patch-module-mixer">
     <div className="card-heading"><div><p className="eyebrow">AUDIO MIXING</p><h2>8-channel mixer</h2></div></div>
     <p className="hint">Patch audio to a channel input. Legacy mixer input routes sources to channels 1–8.</p>
-    <div className="rack-jacks">{renderJack("mixer.in")}{renderJack("mixer.out")}</div>
     <div className="mixer-scroll"><div className="mixer-strips">
       {audio.mixer.channels.map((channel, index) => <div className="mixer-strip" key={index}>
         <strong>CH {index + 1}</strong>
-        {renderJack(`mixer.ch${index + 1}.in`)}
         <Knob label={`Channel ${index + 1} gain`} value={channel.gain} defaultValue={1}
           min={0} max={2} step={0.01} onChange={value => setChannel(index, "gain", value)} />
-        {renderJack(`mixer.ch${index + 1}.gain`)}
         <Knob label={`Channel ${index + 1} pan`} value={channel.pan} defaultValue={0}
           min={-1} max={1} step={0.01} onChange={value => setChannel(index, "pan", value)} />
-        {renderJack(`mixer.ch${index + 1}.pan`)}
         <div className="mixer-fader-row">
           <input className="mixer-fader" type="range" min="0" max="1" step="0.01"
             aria-label={`Channel ${index + 1} level`} value={channel.level}
@@ -56,21 +52,22 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels }) {
           {meter(index, `Channel ${index + 1} signal level`)}
         </div>
         <output>{Math.round(channel.level * 100)}%</output>
-        {renderJack(`mixer.ch${index + 1}.level`)}
+        <div className="mixer-strip-jacks">{["in", "gain", "pan", "level"].map(port =>
+          renderJack(`mixer.ch${index + 1}.${port}`))}</div>
       </div>)}
       <div className="mixer-strip mixer-master">
         <strong>MASTER</strong>
         <Knob label="Mixer master gain" value={audio.mixer.gain} defaultValue={1}
           min={0} max={2} step={0.01} onChange={value => setMaster("gain", value)} />
-        {renderJack("mixer.master.gain")}
         <Knob label="Mixer master pan" value={audio.mixer.pan} defaultValue={0}
           min={-1} max={1} step={0.01} onChange={value => setMaster("pan", value)} />
-        {renderJack("mixer.master.pan")}
         <Knob label="Mixer master level" value={audio.mixer.level} defaultValue={1}
           min={0} max={1} step={0.01} onChange={value => setMaster("level", value)} />
-        {renderJack("mixer.master.level")}
         {meter(mixerChannelCount, "Mixer master signal level")}
+        <div className="mixer-strip-jacks">{["gain", "pan", "level"].map(port =>
+          renderJack(`mixer.master.${port}`))}</div>
       </div>
     </div></div>
+    <div className="rack-jacks">{renderJack("mixer.in")}{renderJack("mixer.out")}</div>
   </section>;
 }

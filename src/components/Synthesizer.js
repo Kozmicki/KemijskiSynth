@@ -114,6 +114,8 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
   const controls = renderJack => <>
     {audio.mode !== "modular" && <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
     <div className="synth-voice-grid">
+    {renderJack && <div className="card-heading"><div><p className="eyebrow">OSCILLATOR AND MODULATION</p><h2>VCO · LFO · ENVELOPES</h2></div>
+      <span className="pill">Live controls</span></div>}
     <div className="synth-envelope-stack">
     <section className={`card${renderJack ? " patch-module patch-module-vcf-envelope" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">FILTER MODULATION</p><h2>VCF ADSR</h2></div>
@@ -159,8 +161,8 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
     </section>
     </div>
     <section className="card">
-      <div className="card-heading"><div><p className="eyebrow">OSCILLATOR AND MODULATION</p><h2>VCO · LFO</h2></div>
-        <span className="pill">Live controls</span></div>
+      {!renderJack && <div className="card-heading"><div><p className="eyebrow">OSCILLATOR AND MODULATION</p><h2>VCO · LFO</h2></div>
+        <span className="pill">Live controls</span></div>}
       <div className="module-control-grid">
         <section className={`module-control-panel${renderJack ? " patch-module patch-module-vco" : ""}`}>
           <div className="module-control-heading"><h3>VCO</h3>
@@ -339,15 +341,16 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         </div>)}
         {renderJack && <div className="fx-card patch-module patch-module-vcamixer">
           <strong>VCA MIXER · four channels</strong>
-          {audio.modules.vcaMixer.levels.map((level, index) => <div key={index}>
+          <div className="knob-grid">{audio.modules.vcaMixer.levels.map((level, index) =>
             <Knob label={`VCA mixer channel ${index + 1} level`} value={level}
+              key={index}
               defaultValue={1} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={value => onAudio({ ...audio,
                 modules: { ...audio.modules, vcaMixer: { levels: audio.modules.vcaMixer.levels.map(
                   (current, i) => i === index ? value : current) } } })} />
-            {jacks(renderJack, [`vcaMixer.ch${index + 1}.in`, `vcaMixer.ch${index + 1}.level`])}
-          </div>)}
-          {jacks(renderJack, ["vcaMixer.out"])}
+          )}</div>
+          {jacks(renderJack, [...audio.modules.vcaMixer.levels.flatMap((_, index) =>
+            [`vcaMixer.ch${index + 1}.in`, `vcaMixer.ch${index + 1}.level`]), "vcaMixer.out"])}
         </div>}
         <div className={`fx-card${renderJack ? " patch-module patch-module-eq" : ""}`}>
           <strong>Three-band EQ</strong>
@@ -448,6 +451,10 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {jacks(renderJack, ["tempo.bpm"])}
     </section>
     {renderJack && acidControls(renderJack)}
+    {renderJack && <section className="patch-module patch-module-molecule">
+      <h3>MOLECULE</h3>
+      {jacks(renderJack, ["molecule.out"])}
+    </section>}
     {renderJack && <Mixer audio={audio} onAudio={onAudio} renderJack={renderJack} getLevels={getMixerLevels} />}
     {(audio.mode === "sequencer" || audio.mode === "modular") && <section className={`card${renderJack ? " patch-module patch-module-seq" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">MONOPHONIC STEP SEQUENCER</p><h2>32 steps</h2></div>
@@ -506,10 +513,10 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <button key={index} aria-label={`${label} step ${index + 1}`} aria-pressed={enabled}
               className={`drum-step${enabled ? " enabled" : ""}`}
               onClick={() => toggleDrumStep(name, index)}>{index + 1}</button>)}</div>
-          <div>{jacks(renderJack, [`drums.${name}.out`, `drums.${name}.gate`, `drums.${name}.level`])}</div>
         </div>)}
       <p className="hint">Connect DRUMS audio to OUTPUT. Gate outputs can trigger ADSR.</p>
-      {jacks(renderJack, ["drums.out"])}
+      {jacks(renderJack, [...Object.keys(audio.drums).flatMap(name =>
+        [`drums.${name}.out`, `drums.${name}.gate`, `drums.${name}.level`]), "drums.out"])}
     </section>}
   </>;
 

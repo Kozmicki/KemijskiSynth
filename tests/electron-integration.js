@@ -49,7 +49,7 @@ try {
   assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
   assert.equal(await page.getByLabel("Modular source").inputValue(), "molecule");
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
-  assert.ok(await page.locator(".patch-cable-list button").count() > 0);
+  assert.ok(await page.locator(".patch-cable-hit").count() > 0);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -817,12 +817,15 @@ try {
   assert.equal(await page.locator(".mixer-strip").count(), 9);
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "1");
   assert.equal(await page.getByRole("heading", { name: "8-channel mixer" }).count(), 1);
+  assert.equal(await page.locator(".patch-cable-list").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Remove all cables" }).count(), 0);
+  assert.equal(await page.locator(".drum-step").count(), 64);
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: originalViewport.height });
     const layout = await page.evaluate(() => {
       const bounds = name => document.querySelector(`.patch-module-${name}`).getBoundingClientRect();
-      const groups = [["vco", "vco2"], ["lfo", "lfo2", "lfo3"],
+      const groups = [["vcf-envelope", "adsr", "vco", "vco2"], ["lfo", "lfo2", "lfo3"],
         ["vcf", "vcf2", "vcf3"], ["vca", "vca2", "vca3"]];
       return groups.map(group => group.map(name => {
         const rect = bounds(name);
@@ -838,26 +841,34 @@ try {
     const tempoAndAcid = await page.evaluate(() => {
       const tempo = document.querySelector(".patch-module-tempo").getBoundingClientRect();
       const acid = document.querySelector(".patch-module-acid").getBoundingClientRect();
+      const molecule = document.querySelector(".patch-module-molecule").getBoundingClientRect();
       const knobs = [...document.querySelectorAll(".patch-module-acid .knob-control")]
         .map(knob => {
           const rect = knob.getBoundingClientRect();
           return { top: rect.top, left: rect.left, right: rect.right };
         });
       return { tempo: { top: tempo.top, right: tempo.right, bottom: tempo.bottom },
-        acid: { top: acid.top, left: acid.left, right: acid.right, bottom: acid.bottom }, knobs };
+        acid: { top: acid.top, left: acid.left, right: acid.right, bottom: acid.bottom },
+        molecule: { top: molecule.top, left: molecule.left, bottom: molecule.bottom }, knobs };
     });
     assert.ok(Math.abs(tempoAndAcid.tempo.top - tempoAndAcid.acid.top) < 1 &&
       Math.abs(tempoAndAcid.tempo.bottom - tempoAndAcid.acid.bottom) < 1 &&
       tempoAndAcid.tempo.right <= tempoAndAcid.acid.left, `Tempo and acid layout at ${width}px`);
+    assert.ok(Math.abs(tempoAndAcid.molecule.top - tempoAndAcid.tempo.top) < 1 &&
+      Math.abs(tempoAndAcid.molecule.bottom - tempoAndAcid.tempo.bottom) < 1 &&
+      tempoAndAcid.acid.right <= tempoAndAcid.molecule.left, `Molecule layout at ${width}px`);
     assert.equal(tempoAndAcid.knobs.length, 4);
     assert.ok(tempoAndAcid.knobs.every(knob => Math.abs(knob.top - tempoAndAcid.knobs[0].top) < 1 &&
       knob.left >= tempoAndAcid.acid.left && knob.right <= tempoAndAcid.acid.right),
     `Acid knobs should fit on one row at ${width}px`);
     const unevenRows = await page.evaluate(() => {
       const grids = document.querySelectorAll(".patch-mix-engine .layer-grid, .patch-rack-controls, " +
-        ".patch-rack-controls .synth-envelope-stack, .patch-rack-controls .module-control-grid, .patch-rack-controls .fx-grid");
+        ".patch-rack-controls .synth-voice-grid, .patch-rack-controls .fx-grid");
       return [...grids].flatMap(grid => {
-        const modules = [...grid.children].filter(element =>
+        const children = grid.matches(".synth-voice-grid")
+          ? [...grid.querySelectorAll(".synth-envelope-stack > .patch-module, .module-control-grid > .patch-module")]
+          : [...grid.children];
+        const modules = children.filter(element =>
           element.matches(".patch-module, .layer-card")).map(element => ({
           name: element.className, top: element.getBoundingClientRect().top,
           bottom: element.getBoundingClientRect().bottom,
@@ -867,6 +878,36 @@ try {
       });
     });
     assert.deepEqual(unevenRows, [], `Modules in each row should have equal height at ${width}px`);
+    const misplacedJacks = await page.evaluate(() =>
+      [...document.querySelectorAll(".patch-module, .patch-mix-engine .layer-card")].filter(panel => {
+        const jacks = [...panel.children].find(child => child.classList.contains("rack-jacks"));
+        return jacks && Math.abs(jacks.getBoundingClientRect().bottom -
+          (panel.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).paddingBottom) -
+            parseFloat(getComputedStyle(panel).borderBottomWidth))) > 1;
+      }).map(panel => panel.className));
+    assert.deepEqual(misplacedJacks, [], `Jacks should be at panel bottoms at ${width}px`);
+    const mixerLayout = await page.evaluate(() => {
+      const scroller = document.querySelector(".mixer-scroll");
+      const strip = document.querySelector(".mixer-strips");
+      const outer = scroller.getBoundingClientRect();
+      const inner = strip.getBoundingClientRect();
+      return { overflow: scroller.scrollWidth > scroller.clientWidth,
+        left: inner.left - outer.left, right: outer.right - inner.right,
+        bottomJacks: [...strip.children].every(channel => {
+          const jacks = channel.querySelector(".mixer-strip-jacks").getBoundingClientRect();
+          const rect = channel.getBoundingClientRect();
+          const style = getComputedStyle(channel);
+          return Math.abs(jacks.bottom - (rect.bottom - parseFloat(style.paddingBottom) -
+            parseFloat(style.borderBottomWidth))) < 1;
+        }), labelsFit: [...strip.querySelectorAll(".patch-port-row span")].every(label => {
+          const rect = label.getBoundingClientRect();
+          const channel = label.closest(".mixer-strip").getBoundingClientRect();
+          return rect.left >= channel.left && rect.right <= channel.right;
+        }) };
+    });
+    if (!mixerLayout.overflow) assert.ok(Math.abs(mixerLayout.left - mixerLayout.right) < 1);
+    assert.ok(mixerLayout.bottomJacks, `Mixer jacks should be at the bottom at ${width}px`);
+    assert.ok(mixerLayout.labelsFit, `Mixer jack labels should fit their channels at ${width}px`);
   }
   await page.setViewportSize(originalViewport);
   for (const [module, ports] of [["vca2", ["in", "out", "level"]],
@@ -885,8 +926,9 @@ try {
     const drums = document.querySelector(".patch-module-drums");
     const mixer = document.querySelector(".patch-module-mixer");
     const acid = document.querySelector(".patch-module-acid");
+    const molecule = document.querySelector(".patch-module-molecule");
     return filter.nextElementSibling === tempo && tempo.nextElementSibling === acid &&
-      acid.nextElementSibling === mixer &&
+      acid.nextElementSibling === molecule && molecule.nextElementSibling === mixer &&
       mixer.nextElementSibling === sequencer &&
       sequencer.nextElementSibling === drums;
   }));
@@ -951,7 +993,7 @@ try {
   const cutoffJack = page.getByLabel("VCF Cutoff CV input");
   await lfoJack.click();
   await cutoffJack.click();
-  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
+  await page.locator('.patch-cable-hit[data-from="lfo.cv"][data-to="vcf.cutoff"]').waitFor();
   const signalColors = await page.evaluate(() => {
     const layers = [...document.querySelectorAll(".patch-mix-engine .layer-card")];
     return Object.fromEntries(["audio", "cv", "gate"].map((type, index) => {
@@ -970,25 +1012,43 @@ try {
   assert.equal(new Set(Object.values(signalColors).map(({ jack }) => jack)).size, 3, JSON.stringify(signalColors));
   const cableOnRack = page.locator('.patch-cable-hit[aria-label="Disconnect LFO CV out to VCF Cutoff CV"]');
   await cableOnRack.waitFor();
-  const cableCount = await page.locator(".patch-cable-list button").count();
+  const cableCount = await page.locator(".patch-cable-hit").count();
   await page.evaluate(() => {
     const path = document.querySelector(".patch-cable-hit");
     const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
     document.querySelector(".patch-module-vco .knob-input").dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: true, clientX: point.x, clientY: point.y }));
   });
-  assert.equal(await page.locator(".patch-cable-list button").count(), cableCount);
-  await cableOnRack.scrollIntoViewIfNeeded();
+  assert.equal(await page.locator(".patch-cable-hit").count(), cableCount);
   const cablePoint = await cableOnRack.evaluate(path => {
-    const point = path.getPointAtLength(path.getTotalLength() * 0.75);
-    const screenPoint = new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM());
-    return { x: screenPoint.x, y: screenPoint.y };
+    const board = path.closest(".patchbay-board");
+    const workspace = document.querySelector(".workspace");
+    for (let fraction = 0.1; fraction < 0.95; fraction += 0.025) {
+      const local = path.getPointAtLength(path.getTotalLength() * fraction);
+      let point = local.matrixTransform(path.getScreenCTM());
+      workspace.scrollTop += point.y - window.innerHeight / 2;
+      point = local.matrixTransform(path.getScreenCTM());
+      const target = document.elementFromPoint(point.x, point.y);
+      if (!target || !board.contains(target) || target.closest("button, input, select, label")) continue;
+      const overlapping = [...board.querySelectorAll(".patch-cable-hit")].some(other => {
+        if (other === path) return false;
+        const length = other.getTotalLength();
+        const steps = Math.max(24, Math.ceil(length / 8));
+        return Array.from({ length: steps + 1 }, (_, step) => {
+          const otherPoint = other.getPointAtLength(length * step / steps).matrixTransform(other.getScreenCTM());
+          return (otherPoint.x - point.x) ** 2 + (otherPoint.y - point.y) ** 2 < 64;
+        }).some(Boolean);
+      });
+      if (!overlapping) return { x: point.x, y: point.y };
+    }
+    return null;
   });
+  assert.ok(cablePoint, "Cable must have a clickable, unobstructed segment");
   await page.mouse.click(cablePoint.x, cablePoint.y);
-  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor({ state: "detached" });
+  await cableOnRack.waitFor({ state: "detached" });
   await lfoJack.click();
   await cutoffJack.click();
-  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → vcf cutoff" }).waitFor();
+  await cableOnRack.waitFor();
   const snapshot = async () => {
     await page.getByRole("button", { name: "Save project" }).click();
     await page.getByText("Project saved.").waitFor();
@@ -1018,7 +1078,7 @@ try {
   await page.getByText("Cable pattern saved.").waitFor();
   const savedPattern = JSON.parse(await readFile(patchPath, "utf8"));
   assert.deepEqual(savedPattern, { format: "chem-music-studio-patch", version: 1, cables: randomized.audio.patchbay.cables });
-  await page.getByRole("button", { name: "Remove all cables" }).click();
+  await page.getByLabel("Patch pattern").selectOption("acid-303");
   await page.getByRole("button", { name: "Load cable pattern" }).click();
   await page.getByText("Cable pattern loaded.").waitFor();
   assert.deepEqual(await snapshot(), randomized);
@@ -1082,12 +1142,15 @@ try {
   assert.equal(await modularLayerVolume.inputValue(), "710");
   await modularLayerVolume.dblclick();
   assert.equal(await modularLayerVolume.inputValue(), "700");
-  await page.getByRole("button", { name: "Remove cable MOLECULE Atoms out to MIXER Audio in" }).click();
+  const atomCable = page.locator('.patch-cable-hit[data-from="molecule.atoms.out"][data-to="mixer.in"]');
+  await atomCable.focus();
+  await page.keyboard.press("Enter");
+  await atomCable.waitFor({ state: "detached" });
   const moleculeJack = page.getByLabel("MOLECULE Atoms out output");
   const mixerJack = page.getByLabel("MIXER Audio in input");
   await moleculeJack.click();
   await mixerJack.click();
-  await page.locator(".patch-cable-list button").filter({ hasText: "molecule atoms out → mixer in" }).waitFor();
+  await atomCable.waitFor();
   await page.getByLabel("LFO CV out").click();
   await page.getByLabel("EQ Low CV input").click();
   await page.getByLabel("ADSR CV out output", { exact: true }).click();
@@ -1145,10 +1208,10 @@ try {
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByLabel("Channel 8 level", { exact: true }).inputValue(), "0.4");
   await page.locator(".patch-module-vco").getByText("+1 oct", { exact: true }).waitFor();
-  await page.locator(".patch-cable-list button").filter({ hasText: "lfo cv → eq low" }).waitFor();
-  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → distortion drive" }).waitFor();
-  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → delay feedback" }).waitFor();
-  await page.locator(".patch-cable-list button").filter({ hasText: "env cv → env attack" }).waitFor();
+  for (const [from, to] of [["lfo.cv", "eq.low"], ["env.cv", "distortion.drive"],
+    ["env.cv", "delay.feedback"], ["env.cv", "env.attack"]]) {
+    await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).waitFor();
+  }
   assert.deepEqual(errors, []);
   await page.getByRole("button", { name: /Settings/ }).click();
   await page.getByLabel("Master volume keyboard step").selectOption("0.1");

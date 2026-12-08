@@ -58,10 +58,10 @@ try {
   const pattern = JSON.parse(await readFile(patch, "utf8"));
   assert.equal(pattern.format, "chem-music-studio-patch");
   assert.ok(pattern.cables.length > 0);
-  await page.getByRole("button", { name: "Remove all cables" }).click();
+  await page.getByLabel("Patch pattern").selectOption("acid-303");
   await page.getByRole("button", { name: "Load cable pattern" }).click();
   await page.getByText("Cable pattern loaded.").waitFor();
-  assert.equal(await page.locator(".patch-cable-list button").count(), pattern.cables.length);
+  assert.equal(await page.locator(".patch-cable-hit").count(), pattern.cables.length);
   assert.deepEqual(errors, []);
   console.log("Pakirana macOS aplikacija: spektar, acid melodija, Play/Stop i WAV: OK");
 } finally {
