@@ -52,7 +52,6 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels, modulePro
 
   return <section className="card patch-module patch-module-mixer" {...moduleProps("mixer")}>
     {renderHandle("mixer", "8-channel mixer")}
-    <p className="hint">Patch audio to a channel input. Legacy mixer input routes sources to channels 1–8.</p>
     <div className="mixer-scroll"><div className="mixer-strips">
       {audio.mixer.channels.map((channel, index) => <div className="mixer-strip" key={index}>
         <strong>CH {index + 1}</strong>

@@ -159,10 +159,17 @@ nav { display: grid; gap: 5px; }
 .patch-rack-controls .patch-module-vcamixer, .patch-rack-controls .patch-module-acid { grid-column: span 2; }
 .patch-rack-controls .patch-module-mixer, .patch-rack-controls .patch-module-seq,
 .patch-rack-controls .patch-module-drums { grid-column: 1 / -1; }
-.rack-module-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
+.rack-module-header { position: relative; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .rack-module-title { min-width: 0; overflow-wrap: anywhere; }
 .rack-module-title .eyebrow { color: var(--mint); }
 .rack-module-title h2 { color: #e8f0fb; font-size: 16px; }
+.rack-info { flex-shrink: 0; margin-left: auto; }
+.rack-info-button { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border-radius: 50%; color: var(--mint); font-size: 12px; font-weight: 700; }
+.rack-info-button:hover:not(:disabled) { transform: none; }
+.rack-info-tooltip { visibility: hidden; position: absolute; z-index: 5; top: calc(100% + 5px); left: 0; width: min(240px, 100%); padding: 10px 12px; border: 1px solid #5b9eb6; border-radius: 9px; background: #101c2c; box-shadow: 0 8px 20px #0009; color: #e3edf8; font-size: 11px; line-height: 1.5; }
+.rack-info:hover .rack-info-tooltip, .rack-info:focus-within .rack-info-tooltip { visibility: visible; }
+.patch-module:has(.rack-info:hover), .patch-module:has(.rack-info:focus-within),
+.layer-card:has(.rack-info:hover), .layer-card:has(.rack-info:focus-within) { position: relative; z-index: 4; }
 .rack-drag-handle { flex-shrink: 0; padding: 4px 8px; color: #b7c9da; font-size: 10px; cursor: grab; touch-action: none; user-select: none; }
 .rack-drag-handle:active { cursor: grabbing; }
 .patch-mix-engine .layer-top { justify-content: flex-end; }

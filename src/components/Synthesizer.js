@@ -138,7 +138,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           min={0} max={0.3} step={0.01} unit=" s" onChange={v => setAcid("slide", v)} />
       </div>
     </div>
-    <p className="hint">Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.</p>
+    {!renderHandle && <p className="hint">Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.</p>}
     {jacks(renderJack, ["acid.amount", "acid.decay", "acid.accent", "acid.slide"])}
   </div>;
   const controls = (renderJack, moduleProps, renderHandle) => <>
@@ -168,7 +168,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           defaultValue={initialAudioSettings.synth.filterEnvelope.release} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => setFilterEnvelope("release", v)} />
       </div>
-      <p className="hint">The VCF envelope shapes cutoff for each note. Enable the filter to hear modulation.</p>
+      {!renderHandle && <p className="hint">The VCF envelope shapes cutoff for each note. Enable the filter to hear modulation.</p>}
       {jacks(renderJack, ["vcfEnvelope.amount", "vcfEnvelope.attack", "vcfEnvelope.decay",
         "vcfEnvelope.sustain", "vcfEnvelope.release"])}
     </section>
@@ -187,7 +187,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <Knob cv="env.release" label="Release" value={audio.release} defaultValue={initialAudioSettings.release} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => set("release", v)} />
       </div>
-      <p className="hint">The envelope starts with each layer. Stop and pause quickly silence all voices; release is used when exporting WAV.</p>
+      {!renderHandle && <p className="hint">The envelope starts with each layer. Stop and pause quickly silence all voices; release is used when exporting WAV.</p>}
       {jacks(renderJack, ["env.in", "env.out", "env.cv", "env.gate", "env.attack", "env.decay", "env.sustain", "env.release"])}
     </section>
     </div>
@@ -342,7 +342,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <option value={-12}>12 dB/oct</option><option value={-24}>24 dB/oct</option>
             <option value={-48}>48 dB/oct</option>
           </select></label>
-          <p className="hint">Digital cascaded filter; 24 dB/oct approximates a ladder response, not an analog replica.</p>
+          {!renderHandle && <p className="hint">Digital cascaded filter; 24 dB/oct approximates a ladder response, not an analog replica.</p>}
           {jacks(renderJack, ["vcf.in", "vcf.out", "vcf.cutoff", "vcf.resonance"])}
         </div>
         {renderJack && ["vcf2", "vcf3"].map(id => <div key={id} className={`fx-card patch-module patch-module-${id}`} {...moduleProps(id)}>
@@ -376,7 +376,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <Knob cv="vca.level" label="VCA level" value={audio.synth.vca.level} defaultValue={initialAudioSettings.synth.vca.level} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setVca("level", v)} />
           </div>
-          <p className="hint">Connect ADSR and LFO CV to VCA jacks in the modular patchbay.</p>
+          {!renderHandle && <p className="hint">Connect ADSR and LFO CV to VCA jacks in the modular patchbay.</p>}
           {jacks(renderJack, ["vca.in", "vca.out", "vca.level"])}
         </div>
         {renderJack && ["vca2", "vca3"].map(id => <div className={`fx-card patch-module patch-module-${id}`} key={id} {...moduleProps(id)}>
@@ -552,7 +552,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         <label><input type="checkbox" checked={activeStep.slide}
           onChange={event => setStep(selectedStep, "slide", event.target.checked)} /> Slide</label>
       </div>
-      <p className="hint">Choose a pattern or toggle steps and edit their note, accent and slide. The pattern repeats in sync with BPM.</p>
+      {!renderHandle && <p className="hint">Choose a pattern or toggle steps and edit their note, accent and slide. The pattern repeats in sync with BPM.</p>}
       <div className="preset-row">
         <button onClick={() => setBassPreset(false)}>TB-303-inspired preset</button>
         <button onClick={() => setBassPreset(true)}>Mother-32-inspired preset</button>
@@ -583,7 +583,6 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
               className={`drum-step${enabled ? " enabled" : ""}`}
               onClick={() => toggleDrumStep(name, index)}>{index + 1}</button>)}</div>
         </div>)}
-      <p className="hint">Connect DRUMS audio to OUTPUT. Gate outputs can trigger ADSR.</p>
       {drumError && <p className="field-error" role="alert">{drumError}</p>}
       {drumMessage && <p className="hint" role="status">{drumMessage}</p>}
       {jacks(renderJack, [...Object.keys(audio.drums).flatMap(name =>

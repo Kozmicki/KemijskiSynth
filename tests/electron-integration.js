@@ -67,6 +67,20 @@ try {
     ["seq.pitch", "vco.pitch"], ["seq.gate", "env.gate"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
+  const adsrInfo = page.getByRole("button", { name: "ADSR module info", exact: true });
+  const adsrTip = page.locator("#rack-info-adsr");
+  assert.equal(await adsrTip.isVisible(), false);
+  await adsrInfo.hover();
+  assert.equal(await adsrTip.isVisible(), true);
+  assert.match(await adsrTip.innerText(), /The envelope starts with each layer/);
+  assert.equal(await page.locator('[data-rack-id="adsr"] > .hint').count(), 0);
+  await page.locator('[data-rack-id="adsr"] .rack-module-title').hover();
+  assert.equal(await adsrTip.isVisible(), false);
+  const vcfInfo = page.getByRole("button", { name: "VCF ADSR module info" });
+  await vcfInfo.focus();
+  assert.equal(await page.locator("#rack-info-vcf-envelope").isVisible(), true);
+  assert.match(await page.locator("#rack-info-vcf-envelope").innerText(), /shapes cutoff for each note/);
+  await vcfInfo.blur();
   const initialCableCount = await page.locator(".patch-cable-hit").count();
   await page.getByRole("button", { name: "Acid preset" }).click();
   assert.equal(await page.getByLabel("Play mode").inputValue(), "modular");
@@ -1060,6 +1074,7 @@ try {
     for (const id of ["atoms", "adsr", "vco", "vcf", "tempo", "acid"]) {
       const panel = page.locator(`[data-rack-id="${id}"]`);
       assert.equal(await panel.locator(":scope > .rack-module-header").count(), 1, `${mode}: ${id} header`);
+      assert.equal(await panel.locator(".rack-info-tooltip").count(), 1, `${mode}: ${id} description`);
     }
     const vco = page.locator('[data-rack-id="vco"]');
     const previousOrder = Number(await vco.evaluate(node => getComputedStyle(node).order));
@@ -1135,6 +1150,8 @@ try {
     assert.ok(await header.getByRole("heading", { level: 2 }).isVisible() &&
       (await header.getByRole("heading", { level: 2 }).innerText()).trim(), `${id}: visible title`);
     assert.equal(await header.getByRole("button", { name: /^Move .* module$/ }).count(), 1, `${id}: move handle`);
+    assert.equal(await header.locator(".rack-info-button").count(), 1, `${id}: info button`);
+    assert.ok((await header.locator('[role="tooltip"]').textContent()).trim(), `${id}: info description`);
   }
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [850, 1024, 1440, 1920]) {
@@ -1143,9 +1160,11 @@ try {
       [...document.querySelectorAll("[data-rack-id]")].filter(module => {
         const header = module.querySelector(":scope > .rack-module-header");
         const title = header.querySelector(".rack-module-title").getBoundingClientRect();
+        const info = header.querySelector(".rack-info-button").getBoundingClientRect();
         const button = header.querySelector(".rack-drag-handle").getBoundingClientRect();
         const bounds = header.getBoundingClientRect();
-        return title.left < bounds.left - 1 || title.right > button.left + 1 || button.right > bounds.right + 1;
+        return title.left < bounds.left - 1 || title.right > info.left + 1 ||
+          info.right > button.left + 1 || button.left - info.right > 8 || button.right > bounds.right + 1;
       }).map(module => module.dataset.rackId));
     assert.deepEqual(overflowingHeaders, [], `Module headers should fit at ${width}px`);
     const caption = await page.locator(".patch-module-adsr .adsr-caption").evaluate(element => {

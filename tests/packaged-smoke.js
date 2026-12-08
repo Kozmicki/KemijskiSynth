@@ -32,6 +32,17 @@ try {
     ["drums.out", "mixer.ch5.in"], ["seq.audio", "mixer.ch6.in"], ["mixer.out", "output.in"]]) {
     assert.equal(await page.locator(`.patch-cable-hit[data-from="${from}"][data-to="${to}"]`).count(), 1);
   }
+  const info = page.getByRole("button", { name: "ADSR module info", exact: true });
+  const tooltip = page.locator("#rack-info-adsr");
+  await info.hover();
+  assert.equal(await tooltip.isVisible(), true);
+  assert.match(await tooltip.innerText(), /The envelope starts with each layer/);
+  assert.equal(await tooltip.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  }), true);
+  await page.locator('[data-rack-id="adsr"] .rack-module-title').hover();
+  assert.equal(await tooltip.isVisible(), false);
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [850, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: originalViewport.height });

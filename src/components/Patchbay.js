@@ -23,6 +23,41 @@ const moduleCategories = {
   tempo: "MASTER CLOCK", acid: "FILTER MODULATION", molecule: "AUDIO SOURCE",
   mixer: "AUDIO MIXING", seq: "MONOPHONIC STEP SEQUENCER", drums: "RHYTHM",
 };
+const moduleDescriptions = {
+  atoms: "Controls the atomic audio layer, including its volume, pan and solo.",
+  peaks: "Controls the IR peaks audio layer, including its volume, pan and solo.",
+  background: "Controls the IR background audio layer, including its volume, pan and solo.",
+  "vcf-envelope": "The VCF envelope shapes cutoff for each note. Enable the filter to hear modulation.",
+  adsr: "The envelope starts with each layer. Stop and pause quickly silence all voices; release is used when exporting WAV.",
+  vco: "VCO controls transposition, tuning, waveform and level.",
+  vco2: "A second oscillator with its own waveform, tuning and level.",
+  sub: "Controls the sub-oscillator level.",
+  noise: "Controls the noise level and color.",
+  lfo: "LFO modulates pitch or filter cutoff. In modular mode, the CV cable determines its target.",
+  lfo2: "An additional LFO with its own waveform, rate and depth.",
+  lfo3: "An additional LFO with its own waveform, rate and depth.",
+  vcf: "Digital cascaded filter; 24 dB/oct approximates a ladder response, not an analog replica.",
+  vcf2: "An additional filter with selectable type, cutoff, resonance and slope.",
+  vcf3: "An additional filter with selectable type, cutoff, resonance and slope.",
+  vca: "Connect ADSR and LFO CV to VCA jacks in the modular patchbay.",
+  vca2: "A single-channel amplifier with level and CV controls.",
+  vca3: "A single-channel amplifier with level and CV controls.",
+  vcamixer: "Mixes four audio inputs with independent level and CV controls.",
+  eq: "Shapes the low, mid and high frequency bands and their crossovers.",
+  distortion: "Controls distortion drive and mix.",
+  chorus: "Controls chorus rate, depth and mix.",
+  phaser: "Controls phaser rate and mix.",
+  delay: "Controls delay time, feedback and mix; time can be synced to BPM.",
+  reverb: "Controls room size and reverb mix.",
+  gate: "Gate is rhythmic volume modulation. Changes apply live and are included in WAV export.",
+  output: "Controls the master rack output level.",
+  tempo: "Sets the master tempo. At 0 BPM, sequencer and melody steps stop.",
+  acid: "Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.",
+  molecule: "Supplies the combined audio output of the molecular layers.",
+  mixer: "Patch audio to a channel input. Legacy mixer input routes sources to channels 1–8.",
+  seq: "Choose a pattern or toggle steps and edit their note, accent and slide. The pattern repeats in sync with BPM.",
+  drums: "Connect DRUMS audio to OUTPUT. Gate outputs can trigger ADSR. Drum playback follows the master tempo.",
+};
 
 function loadLayout() {
   try {
@@ -114,6 +149,11 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   function renderHandle(id, label, category = moduleCategories[id], title = label) {
     return <div className="rack-module-header">
       <div className="rack-module-title"><p className="eyebrow">{category}</p><h2>{title}</h2></div>
+      <div className="rack-info">
+        <button type="button" className="rack-info-button" aria-label={`${label} module info`}
+          aria-describedby={`rack-info-${id}`}>i</button>
+        <div className="rack-info-tooltip" id={`rack-info-${id}`} role="tooltip">{moduleDescriptions[id]}</div>
+      </div>
       <button type="button" className="rack-drag-handle"
       aria-label={`Move ${label} module`} title="Drag to move; use arrow keys to reorder"
       onPointerDown={event => {
