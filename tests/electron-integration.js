@@ -876,7 +876,7 @@ try {
     assert.equal(await header.getByRole("button", { name: /^Move .* module$/ }).count(), 1, `${id}: move handle`);
   }
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  for (const width of [1024, 1440]) {
+  for (const width of [850, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: originalViewport.height });
     const overflowingHeaders = await page.evaluate(() =>
       [...document.querySelectorAll("[data-rack-id]")].filter(module => {
@@ -930,7 +930,8 @@ try {
           return rect.left >= channel.left && rect.right <= channel.right;
         }) };
     });
-    if (!mixerLayout.overflow) assert.ok(Math.abs(mixerLayout.left - mixerLayout.right) < 1);
+    assert.ok(!mixerLayout.overflow, `Mixer should fit without horizontal scrolling at ${width}px`);
+    assert.ok(Math.abs(mixerLayout.left - mixerLayout.right) < 1, `Mixer should be centered at ${width}px`);
     assert.ok(mixerLayout.bottomJacks, `Mixer jacks should be at the bottom at ${width}px`);
     assert.ok(mixerLayout.labelsFit, `Mixer jack labels should fit their channels at ${width}px`);
   }

@@ -9,7 +9,8 @@ const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-package-"
 let app;
 try {
   app = await _electron.launch({
-    executablePath: path.resolve("release/mac/Chem Music Studio live.app/Contents/MacOS/Chem Music Studio live"),
+    executablePath: path.resolve(process.env.PACKAGED_APP ||
+      "release/mac/Chem Music Studio live.app/Contents/MacOS/Chem Music Studio live"),
     args: [`--user-data-dir=${temporary}`],
     timeout: 60000,
   });
@@ -24,6 +25,27 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
+  await page.getByRole("heading", { name: "Patchbay" }).waitFor();
+  const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  for (const width of [850, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: originalViewport.height });
+    const layout = await page.evaluate(() => {
+      const scroller = document.querySelector(".mixer-scroll");
+      const strips = document.querySelector(".mixer-strips");
+      const outer = scroller.getBoundingClientRect();
+      const inner = strips.getBoundingClientRect();
+      return {
+        overflow: scroller.scrollWidth > scroller.clientWidth,
+        offset: Math.abs((outer.left + outer.right - inner.left - inner.right) / 2),
+        titleSizes: [...document.querySelectorAll(".rack-module-title h2")]
+          .map(title => getComputedStyle(title).fontSize),
+      };
+    });
+    assert.ok(!layout.overflow && layout.offset < 1, `Packaged mixer should fit and be centered at ${width}px`);
+    assert.equal(layout.titleSizes.length, 33);
+    assert.ok(layout.titleSizes.every(size => size === "16px"), `Module titles at ${width}px`);
+  }
+  await page.setViewportSize(originalViewport);
   await page.getByRole("button", { name: /Library/ }).click();
   await page.getByLabel("Search spectra").fill("aceton");
   await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();

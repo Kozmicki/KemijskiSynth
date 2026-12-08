@@ -160,7 +160,7 @@ nav { display: grid; gap: 5px; }
 .rack-module-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .rack-module-title { min-width: 0; overflow-wrap: anywhere; }
 .rack-module-title .eyebrow { color: var(--mint); }
-.rack-module-title h2 { color: #e8f0fb; }
+.rack-module-title h2 { color: #e8f0fb; font-size: 16px; }
 .rack-drag-handle { flex-shrink: 0; padding: 4px 8px; color: #b7c9da; font-size: 10px; cursor: grab; touch-action: none; user-select: none; }
 .rack-drag-handle:active { cursor: grabbing; }
 .patch-mix-engine .layer-top { justify-content: flex-end; }
@@ -172,15 +172,15 @@ nav { display: grid; gap: 5px; }
 .drum-step:nth-child(4n + 1):not(:first-child) { margin-left: 6px; }
 .drum-step.enabled { background: var(--gold); border-color: #f6d69a; color: #17202d; box-shadow: inset 0 2px #fff5, 0 0 8px #f0bf7840; }
 .mixer-scroll { overflow-x: auto; }
-.mixer-strips { display: flex; gap: 5px; width: max-content; margin-inline: auto; }
-.mixer-strip { display: flex; flex-direction: column; width: 106px; padding: 9px 5px; border: 1px solid #35485b; border-radius: 8px; background: #111d2a; text-align: center; }
+.mixer-strips { display: flex; gap: 5px; width: 100%; max-width: 1008px; margin-inline: auto; }
+.mixer-strip { display: flex; flex: 1 1 106px; flex-direction: column; min-width: 62px; padding: 9px 5px; border: 1px solid #35485b; border-radius: 8px; background: #111d2a; text-align: center; }
 .mixer-strip-jacks { margin-top: auto; padding-top: 9px; border-top: 1px solid #39465e; }
 .mixer-strip strong { color: var(--gold); font-size: 11px; }
 .mixer-strip .patch-port-row { justify-content: center; height: auto; min-height: 25px; font-size: 9px; line-height: 1.2; white-space: normal; }
 .mixer-strip .patch-port-row span { min-width: 0; overflow-wrap: anywhere; }
 .mixer-strip .knob-control { margin-top: 5px; }
 .mixer-strip output { font-size: 10px; }
-.mixer-master { width: 120px; border-color: #b89a5c; }
+.mixer-master { flex-basis: 120px; border-color: #b89a5c; }
 .mixer-fader-row { height: 145px; display: flex; justify-content: center; gap: 8px; margin: 12px 0; }
 .mixer-fader { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 145px; }
 .mixer-meter { position: relative; width: 12px; height: 145px; overflow: hidden; border-radius: 3px; background: #0a1018; border: 1px solid #344858; }
