@@ -162,7 +162,7 @@ nav { display: grid; gap: 5px; }
 .rack-module-header { position: relative; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .rack-module-title { min-width: 0; overflow-wrap: anywhere; }
 .rack-module-title .eyebrow { color: var(--mint); }
-.rack-module-title h2 { color: #e8f0fb; font-size: 16px; }
+.rack-module-title h2 { color: #e8f0fb; font-size: 14px; }
 .rack-info { flex-shrink: 0; margin-left: auto; }
 .rack-info-button { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border-radius: 50%; color: var(--mint); font-size: 12px; font-weight: 700; }
 .rack-info-button:hover:not(:disabled) { transform: none; }

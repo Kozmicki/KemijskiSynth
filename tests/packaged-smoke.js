@@ -60,7 +60,7 @@ try {
     });
     assert.ok(!layout.overflow && layout.offset < 1, `Packaged mixer should fit and be centered at ${width}px`);
     assert.equal(layout.titleSizes.length, 33);
-    assert.ok(layout.titleSizes.every(size => size === "16px"), `Module titles at ${width}px`);
+    assert.ok(layout.titleSizes.every(size => size === "14px"), `Module titles at ${width}px`);
   }
   await page.setViewportSize(originalViewport);
   const modulation = page.locator('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]');
