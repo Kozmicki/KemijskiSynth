@@ -113,6 +113,14 @@ try {
   assert.ok(dividerGaps.length > 30 && dividerGaps.every(gap => gap >= 9),
     `Expected space above module dividers: ${JSON.stringify(dividerGaps)}`);
   await clearModulation();
+  await page.locator('[data-port="tempo.clock"]').click();
+  await page.locator('[data-port="drums.accent.in"]').click();
+  const accentCable = page.locator('.patch-cable-hit[data-from="tempo.clock"][data-to="drums.accent.in"]');
+  await accentCable.waitFor();
+  await accentCable.focus();
+  await page.keyboard.press("Enter");
+  await accentCable.waitFor({ state: "detached" });
+  assert.equal(await page.locator('[data-port="drums.accent.out"]').count(), 1);
   await page.getByLabel("Drum pattern").selectOption("four-floor");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   await page.getByLabel("Accent step 1", { exact: true }).click();
@@ -714,6 +722,32 @@ try {
       const accented = energy(await engine.exportWav({}, null, settings));
       results.drumAccents[name] = { normal, silent, accented };
     }
+    const gatedAccent = structuredClone(drumOnly);
+    gatedAccent.fx.distortion.enabled = false;
+    gatedAccent.drumAccentVolume = 0;
+    gatedAccent.drums.kick.fill(false);
+    for (let step = 0; step < 4; step++) gatedAccent.drums.kick[step] = true;
+    gatedAccent.sequencer.steps.forEach(step => { step.enabled = false; });
+    gatedAccent.sequencer.steps[0].enabled = true;
+    const windowHasAudio = (wav, start, end) =>
+      wav.slice(44 + Math.round(start * 44100) * 4, 44 + Math.round(end * 44100) * 4).some(Boolean);
+    results.accentInputs = {};
+    for (const source of ["tempo.clock", "seq.gate", "drums.snare.gate"]) {
+      const settings = structuredClone(gatedAccent);
+      settings.drums.snare[0] = true;
+      settings.patchbay.cables.push({ from: source, to: "drums.accent.in" });
+      const wav = await engine.exportWav({}, null, settings);
+      results.accentInputs[source] = [windowHasAudio(wav, 0, 0.045),
+        windowHasAudio(wav, 0.05, 0.095), windowHasAudio(wav, 0.1, 0.145)];
+    }
+    const accentGate = structuredClone(cvBase);
+    accentGate.fx.distortion.enabled = false;
+    accentGate.sequencer.steps.forEach(step => { step.enabled = false; });
+    accentGate.drumAccents[4] = true;
+    accentGate.patchbay.cables = accentGate.patchbay.cables.filter(cable => cable.from !== "seq.gate");
+    accentGate.patchbay.cables.push({ from: "drums.accent.out", to: "env.gate" });
+    const accentGateWav = await engine.exportWav({}, null, accentGate);
+    results.accentGate = [windowHasAudio(accentGateWav, 0, 0.15), windowHasAudio(accentGateWav, 0.2, 0.3)];
     const individualDrum = structuredClone(drumOnly);
     individualDrum.patchbay.cables = [{ from: "drums.kick.out", to: "output.in" }];
     results.individualDrum = (await engine.exportWav({}, null, individualDrum)).slice(44).some(Boolean);
@@ -1052,6 +1086,10 @@ try {
     assert.ok(result.normal > 0 && result.silent < result.normal * 0.01 &&
       result.accented > result.normal * 1.5, `${name} accent volume: ${JSON.stringify(result)}`);
   }
+  assert.deepEqual(results.accentInputs["tempo.clock"], [false, false, false]);
+  assert.deepEqual(results.accentInputs["seq.gate"], [false, false, true]);
+  assert.deepEqual(results.accentInputs["drums.snare.gate"], [false, true, true]);
+  assert.deepEqual(results.accentGate, [false, true]);
   assert.ok(results.drumPlayback);
   assert.deepEqual(results.drumTiming, { early: true, late: false, later: true });
   assert.ok(results.drumGate);

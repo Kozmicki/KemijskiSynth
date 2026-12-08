@@ -107,6 +107,8 @@ export const patchPorts = [
   { id: "vco2.out", module: "VCO 2", label: "Audio out", direction: "output", type: "audio" },
   { id: "vco2.pitch", module: "VCO 2", label: "1V/oct", direction: "input", type: "cv" },
   { id: "drums.out", module: "DRUMS", label: "Audio out", direction: "output", type: "audio" },
+  { id: "drums.accent.in", module: "DRUMS", label: "Accent gate", direction: "input", type: "gate" },
+  { id: "drums.accent.out", module: "DRUMS", label: "Accent gate", direction: "output", type: "gate" },
   ...Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) => ({
     id: `drums.${name}.gate`, module: "DRUMS", label: `${label} gate`, direction: "output", type: "gate",
   })),
@@ -171,6 +173,9 @@ const allowedConnections = new Set([
   ...["lfo.cv", "lfo2.cv", "lfo3.cv"].flatMap(source =>
     ["attack", "decay", "sustain", "release"].map(parameter => `${source}>env.${parameter}`)),
   ...["kick", "snare", "closedHat", "openHat"].map(name => `drums.${name}.gate>env.gate`),
+  "drums.accent.out>env.gate",
+  ...["seq.gate", "tempo.clock", ...["kick", "snare", "closedHat", "openHat"]
+    .map(name => `drums.${name}.gate`)].map(source => `${source}>drums.accent.in`),
 ]);
 const throughModules = {
   "mixer.in": "mixer.out",

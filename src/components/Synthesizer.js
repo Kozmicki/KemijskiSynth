@@ -603,7 +603,8 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {drumError && <p className="field-error" role="alert">{drumError}</p>}
       {drumMessage && <p className="hint" role="status">{drumMessage}</p>}
       {jacks(renderJack, [...Object.keys(audio.drums).flatMap(name =>
-        [`drums.${name}.out`, `drums.${name}.gate`, `drums.${name}.level`]), "drums.out"])}
+        [`drums.${name}.out`, `drums.${name}.gate`, `drums.${name}.level`]),
+        "drums.accent.in", "drums.accent.out", "drums.out"])}
     </section>}
   </>;
 

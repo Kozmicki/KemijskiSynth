@@ -130,8 +130,17 @@ function moleculeSourceAudible(plan, settings) {
 }
 
 function activeDrumGate(settings) {
-  return Object.entries(settings.drums).some(([name, steps]) =>
-    steps.some(Boolean) && hasPatchCable(settings.patchbay.cables, `drums.${name}.gate`, "env.gate"));
+  const cables = settings.patchbay.cables;
+  const activeTrack = name => settings.drums[name].some(Boolean);
+  const accentInputActive = hasPatchCable(cables, "tempo.clock", "drums.accent.in") ||
+    (hasPatchCable(cables, "seq.gate", "drums.accent.in") &&
+      settings.sequencer.steps.slice(0, settings.sequencer.length).some(step => step.enabled)) ||
+    Object.keys(settings.drums).some(name =>
+      activeTrack(name) && hasPatchCable(cables, `drums.${name}.gate`, "drums.accent.in"));
+  return Object.keys(settings.drums).some(name =>
+    activeTrack(name) && hasPatchCable(cables, `drums.${name}.gate`, "env.gate")) ||
+    (hasPatchCable(cables, "drums.accent.out", "env.gate") &&
+      (settings.drumAccents.some(Boolean) || accentInputActive));
 }
 
 function activeDrumAudio(settings) {
@@ -321,7 +330,7 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
     graph.currentNoteFrequency = sequence.notes[0].frequency;
     const transport = Tone.getTransport();
     transport.bpm.value = Math.max(1, settings.bpm);
-    let index = 0;
+      let index = 0;
     const loop = keep(new Tone.Loop(time => {
       const current = graph.settings;
       if (current.bpm === 0) return;
@@ -948,6 +957,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   }, "16n"));
   clockLoop.start(0);
   let index = 0;
+  let sequencerGateEnd = -Infinity;
   const loop = keep(new Tone.Loop(time => {
     const current = graph.settings;
     if (current.bpm === 0) return;
@@ -961,6 +971,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       return;
     }
     const interval = 30 / transport.bpm.getValueAtTime(time);
+    sequencerGateEnd = time + interval * 0.8;
     const accented = note.accent ?? index % 4 === 0;
     const accentAmount = current.acid.enabled
       ? sampleControl("acid.accent", current.acid.accent, 0, 1, time, current) : 0.35;
@@ -1024,7 +1035,16 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
         if (generation === graph.drumStepGeneration && graph.drumsEnabled && graph.settings.bpm > 0) onDrumStep(step);
       }, time);
     }
-    const velocity = current.drumAccents[step] ? current.drumAccentVolume / 2 : 0.5;
+    const accentInput = hasPatchCable(cables, "tempo.clock", "drums.accent.in") ||
+      (graph.musicEnabled && time < sequencerGateEnd &&
+        hasPatchCable(cables, "seq.gate", "drums.accent.in")) ||
+      Object.keys(drums).some(name => current.drums[name][step] &&
+        hasPatchCable(cables, `drums.${name}.gate`, "drums.accent.in"));
+    const accented = current.drumAccents[step] || accentInput;
+    const velocity = accented ? current.drumAccentVolume / 2 : 0.5;
+    if (accented && hasPatchCable(cables, "drums.accent.out", "env.gate")) {
+      triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.8, 1, current);
+    }
     for (const [name, drum] of Object.entries(drums)) {
       if (!current.drums[name][step]) continue;
       if (name === "kick") drum.triggerAttackRelease("C1", 0.05, time, velocity);

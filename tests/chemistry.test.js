@@ -187,6 +187,15 @@ test("patchbay validira tipove veza i čuva audio put do izlaza", () => {
   assert.equal(initialAudioSettings.modules.vcaMixer.levels.length, 4);
   const cables = validatePatchCables(structuredClone(initialPatchCables));
   assert.ok(hasModularAudioPath(cables));
+  for (const from of ["seq.gate", "tempo.clock", ...["kick", "snare", "closedHat", "openHat"]
+    .map(name => `drums.${name}.gate`)]) {
+    const cable = { from, to: "drums.accent.in" };
+    assert.deepEqual(validatePatchCables([cable]), [cable]);
+  }
+  assert.deepEqual(validatePatchCables([{ from: "drums.accent.out", to: "env.gate" }]),
+    [{ from: "drums.accent.out", to: "env.gate" }]);
+  assert.throws(() => validatePatchCables([{ from: "drums.accent.out", to: "drums.accent.in" }]),
+    /Invalid or duplicate connection/);
   const extraRoute = [
     { from: "vco2.out", to: "mixer.in" }, { from: "mixer.out", to: "env.in" },
     { from: "env.out", to: "vcf2.in" }, { from: "vcf2.out", to: "vcf3.in" },
