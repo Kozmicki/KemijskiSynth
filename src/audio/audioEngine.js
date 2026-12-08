@@ -147,12 +147,13 @@ function activeDrums(settings) {
 function modularPatchError(settings) {
   if (activeDrumAudio(settings)) return "";
   if (!hasModularAudioPath(settings.patchbay.cables, settings.patchbay.source) ||
-      (!hasPatchCable(settings.patchbay.cables, "seq.gate", "env.gate") && !activeDrumGate(settings)) ||
+      (!hasPatchCable(settings.patchbay.cables, "seq.gate", "env.gate") &&
+        !hasPatchCable(settings.patchbay.cables, "tempo.clock", "env.gate") && !activeDrumGate(settings)) ||
       (hasVcoSource(settings) &&
         !hasPatchCable(settings.patchbay.cables, "seq.pitch", "vco.pitch") &&
         !hasPatchCable(settings.patchbay.cables, "seq.pitch", "vco2.pitch"))) {
     const pitch = hasVcoSource(settings) ? " and SEQ PITCH → VCO or VCO 2" : "";
-    return `Connect an audio path to OUTPUT, SEQ GATE → ADSR${pitch}.`;
+    return `Connect an audio path to OUTPUT, a gate (SEQ, TEMPO or drums) → ADSR${pitch}.`;
   }
   return "";
 }
@@ -846,9 +847,14 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   };
   const clockLoop = keep(new Tone.Loop(time => {
     const current = graph.settings;
-    if (current.bpm === 0 || !cables.some(cable => cable.to === "tempo.bpm")) return;
-    const bpm = sampleControl("tempo.bpm", current.bpm, 1, 300, time, current);
-    transport.bpm.setValueAtTime(bpm, time);
+    if (current.bpm === 0) return;
+    if (cables.some(cable => cable.to === "tempo.bpm")) {
+      const bpm = sampleControl("tempo.bpm", current.bpm, 1, 300, time, current);
+      transport.bpm.setValueAtTime(bpm, time);
+    }
+    if (hasPatchCable(cables, "tempo.clock", "env.gate")) {
+      triggerEnvelopes(time, 15 / transport.bpm.getValueAtTime(time) * 0.5, 1, current);
+    }
   }, "16n"));
   clockLoop.start(0);
   let index = 0;

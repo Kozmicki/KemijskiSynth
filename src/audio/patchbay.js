@@ -53,6 +53,7 @@ export const patchPorts = [
   { id: "lfo.rate", module: "LFO", label: "Rate CV", direction: "input", type: "cv" },
   { id: "seq.pitch", module: "SEQ", label: "Pitch CV", direction: "output", type: "cv" },
   { id: "seq.gate", module: "SEQ", label: "Gate out", direction: "output", type: "gate" },
+  { id: "tempo.clock", module: "TEMPO", label: "Clock out", direction: "output", type: "gate" },
   { id: "mixer.in", module: "MIXER", label: "Audio in", direction: "input", type: "audio" },
   { id: "mixer.out", module: "MIXER", label: "Audio out", direction: "output", type: "audio" },
   ...mixerInputs.map((id, index) => ({
@@ -128,6 +129,7 @@ const allowedConnections = new Set([
   "mixer.out>env.in", "env.out>vcf.in", "env.out>vca.in",
   "vcf.out>vca.in", "vca.out>output.in",
   "seq.pitch>vco.pitch", "seq.gate>env.gate",
+  "tempo.clock>env.gate",
   "lfo.cv>vco.pitch", "lfo.cv>vcf.cutoff",
   "lfo.cv>vca.level",
   "env.cv>vcf.cutoff", "env.cv>vca.level",

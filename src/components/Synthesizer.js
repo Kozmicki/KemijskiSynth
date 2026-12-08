@@ -477,7 +477,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {renderJack && renderHandle("tempo", "Tempo")}
       {!renderJack && <div className="card-heading"><div><p className="eyebrow">MASTER CLOCK</p><h2>Tempo</h2></div></div>}
       {tempo}
-      {jacks(renderJack, ["tempo.bpm"])}
+      {jacks(renderJack, ["tempo.bpm", "tempo.clock"])}
     </section>
     {renderJack && acidControls(renderJack, moduleProps, renderHandle)}
     {renderJack && <section className="patch-module patch-module-molecule" {...moduleProps("molecule")}>

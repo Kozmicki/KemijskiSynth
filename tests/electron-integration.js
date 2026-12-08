@@ -625,11 +625,36 @@ try {
     const disconnectedPatch = structuredClone(modular);
     disconnectedPatch.patchbay.cables = disconnectedPatch.patchbay.cables
       .filter(cable => cable.to !== "env.gate");
+    const clockPatch = structuredClone(initialAudioSettings);
+    clockPatch.mode = "modular";
+    clockPatch.bpm = 150;
+    clockPatch.sequencer.length = 8;
+    clockPatch.attack = 0.01;
+    clockPatch.decay = 0.01;
+    clockPatch.sustain = 0.9;
+    clockPatch.release = 0.01;
+    clockPatch.patchbay.cables = clockPatch.patchbay.cables.filter(cable => cable.to !== "env.gate");
+    clockPatch.patchbay.cables.push({ from: "tempo.clock", to: "env.gate" });
+    const clockWav = await engine.exportWav({}, null, clockPatch);
+    const clockSamples = new DataView(clockWav.buffer, clockWav.byteOffset);
+    const clockRms = (start, end) => {
+      let sum = 0;
+      let count = 0;
+      for (let frame = Math.floor(start * 44100); frame < Math.floor(end * 44100); frame++) {
+        const value = clockSamples.getInt16(44 + frame * 4, true) / 32768;
+        sum += value * value;
+        count++;
+      }
+      return Math.sqrt(sum / count);
+    };
+    results.clockPulses = Array.from({ length: 4 }, (_, index) =>
+      [clockRms(index * 0.1 + 0.02, index * 0.1 + 0.04),
+        clockRms(index * 0.1 + 0.08, index * 0.1 + 0.095)]);
     try {
       await engine.exportWav({}, null, disconnectedPatch);
       results.disconnectedPatchRejected = false;
     } catch (error) {
-      results.disconnectedPatchRejected = /SEQ GATE/.test(error.message);
+      results.disconnectedPatchRejected = /a gate \(SEQ, TEMPO or drums\)/.test(error.message);
     }
     const silentBass = structuredClone(bass);
     silentBass.sequencer.steps = silentBass.sequencer.steps.map(step => ({ ...step, enabled: false }));
@@ -765,6 +790,9 @@ try {
   assert.ok(results.bothSourceWav.nonzero);
   assert.ok(results.bothSourceWav.differsFromVco);
   assert.ok(results.bothSourceWav.differsFromMolecule);
+  for (const [on, off] of results.clockPulses) {
+    assert.ok(on > 0.001 && off < on * 0.05, `Clock pulse on=${on}, off=${off}`);
+  }
   assert.ok(results.disconnectedPatchRejected);
   assert.ok(results.silentBassRejected);
   assert.equal(results.zeroBpmNotes, 0);
