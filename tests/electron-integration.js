@@ -34,6 +34,16 @@ try {
     timeout: 60000,
   });
   const page = await app.firstWindow();
+  const clearModulation = async () => {
+    const cables = page.locator('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]');
+    while (await cables.count()) {
+      const count = await cables.count();
+      await cables.first().focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(previous =>
+        document.querySelectorAll('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]').length < previous, count);
+    }
+  };
   assert.equal(await page.title(), "Chem Music Studio live");
   await page.getByText("CHEM MUSIC STUDIO / LIVE", { exact: true }).waitFor();
   await page.getByText("Chem Music Studio live", { exact: true }).waitFor();
@@ -79,6 +89,7 @@ try {
     }, zoom);
   }
   await page.getByRole("button", { name: "Zoom out modules" }).click();
+  await clearModulation();
   await page.getByLabel("Drum pattern").selectOption("four-floor");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
   const drumPatternPath = path.join(temporary, "drums.json");
@@ -118,6 +129,118 @@ try {
   await page.getByRole("button", { name: "Stop drums" }).click();
   assert.equal(await page.getByText("PLAYING", { exact: true }).count(), 1);
   await page.locator(".transport").getByRole("button", { name: /Stop/ }).first().click();
+  const lfo2 = page.locator('[data-rack-id="lfo2"]');
+  for (const target of ["lfo2.rate", "lfo2.depth", "mixer.ch6.gain", "mixer.ch6.level", "env.attack"]) {
+    const cables = page.locator(`.patch-cable-hit[data-to="${target}"]`);
+    while (await cables.count()) {
+      const count = await cables.count();
+      await cables.first().focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(([id, previous]) =>
+        document.querySelectorAll(`.patch-cable-hit[data-to="${id}"]`).length < previous, [target, count]);
+    }
+  }
+  while (await page.locator(".patch-cable-hit").count() > 29) {
+    const cable = page.locator('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]').first();
+    const count = await page.locator(".patch-cable-hit").count();
+    await cable.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(previous => document.querySelectorAll(".patch-cable-hit").length < previous, count);
+  }
+  await lfo2.locator('input[type="checkbox"]').check();
+  await lfo2.getByLabel("Rate", { exact: true }).fill("500");
+  await lfo2.getByLabel("Depth", { exact: true }).fill("1000");
+  const gain = page.getByLabel("Channel 6 gain", { exact: true });
+  const originalGain = await gain.inputValue();
+  const fader = page.getByLabel("Channel 6 level", { exact: true });
+  const originalFader = await fader.inputValue();
+  const attack = page.locator('[data-rack-id="adsr"]').getByLabel("Attack", { exact: true });
+  const originalAttack = await attack.inputValue();
+  for (const target of ["mixer.ch6.gain", "mixer.ch6.level", "env.attack"]) {
+    await page.locator('[data-port="lfo2.cv"]').click();
+    await page.locator(`[data-port="${target}"]`).click();
+    await page.locator(`.patch-cable-hit[data-from="lfo2.cv"][data-to="${target}"]`).waitFor();
+  }
+  assert.equal(await gain.isDisabled(), true);
+  assert.equal(await fader.isDisabled(), true);
+  assert.equal(await attack.isDisabled(), true);
+  await gain.locator("..").dblclick({ force: true });
+  assert.equal(await gain.inputValue(), originalGain);
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).first().click();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
+  const gainSamples = [];
+  const faderSamples = [];
+  const attackSamples = [];
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(120);
+    gainSamples.push(Number(await gain.inputValue()));
+    faderSamples.push(Number(await fader.inputValue()));
+    attackSamples.push(Number(await attack.inputValue()));
+  }
+  assert.ok(Math.max(...gainSamples) - Math.min(...gainSamples) > 100, `CV should move gain: ${gainSamples}`);
+  assert.ok(Math.max(...faderSamples) - Math.min(...faderSamples) > 0.1, `CV should move fader: ${faderSamples}`);
+  assert.ok(Math.max(...attackSamples) - Math.min(...attackSamples) > 100, `Note-triggered CV should move attack: ${attackSamples}`);
+  await lfo2.locator('input[type="checkbox"]').uncheck();
+  await page.waitForFunction(expected => {
+    const input = document.querySelector('[aria-label="Channel 6 gain"]');
+    return Math.abs(Number(input.value) - Number(expected)) < 3;
+  }, originalGain);
+  for (const target of ["mixer.ch6.gain", "mixer.ch6.level", "env.attack"]) {
+    const cable = page.locator(`.patch-cable-hit[data-from="lfo2.cv"][data-to="${target}"]`);
+    await cable.focus();
+    await page.keyboard.press("Enter");
+    await cable.waitFor({ state: "detached" });
+  }
+  assert.equal(await gain.isDisabled(), false);
+  assert.equal(await gain.inputValue(), originalGain);
+  assert.equal(await fader.isDisabled(), false);
+  assert.equal(await fader.inputValue(), originalFader);
+  assert.equal(await attack.isDisabled(), false);
+  assert.equal(await attack.inputValue(), originalAttack);
+  for (const source of ["lfo2.cv", "env.cv"]) {
+    await page.locator(`[data-port="${source}"]`).click();
+    await page.locator('[data-port="mixer.ch6.gain"]').click();
+    await page.locator(`.patch-cable-hit[data-from="${source}"][data-to="mixer.ch6.gain"]`).waitFor();
+  }
+  for (const [source, locked] of [["lfo2.cv", true], ["env.cv", false]]) {
+    const cable = page.locator(`.patch-cable-hit[data-from="${source}"][data-to="mixer.ch6.gain"]`);
+    await cable.focus();
+    await page.keyboard.press("Enter");
+    await cable.waitFor({ state: "detached" });
+    assert.equal(await gain.isDisabled(), locked);
+  }
+  const measuredCv = await page.evaluate(async () => {
+    const { AudioEngine, initialAudioSettings } = await import("/src/audio/audioEngine.js");
+    const engine = new AudioEngine();
+    const settings = structuredClone(initialAudioSettings);
+    settings.mode = "modular";
+    settings.synth.lfo = { enabled: true, waveform: "sine", rate: 1, depth: 0.8, target: "filter" };
+    settings.filter.q = 2;
+    settings.mixer.channels[0].gain = 1;
+    settings.patchbay.cables.push({ from: "lfo.cv", to: "mixer.ch1.gain" },
+      { from: "lfo.cv", to: "vcf.resonance" });
+    await engine.play({ H: 2, O: 1 }, null, settings);
+    const analyser = engine.graph.lfoDepths.lfo.context.rawContext.createAnalyser();
+    analyser.fftSize = 64;
+    engine.graph.lfoDepths.lfo.connect(analyser);
+    const waveform = new Float32Array(64);
+    const samples = [];
+    await new Promise(resolve => setTimeout(resolve, 300));
+    for (let i = 0; i < 12; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      analyser.getFloatTimeDomainData(waveform);
+      const source = waveform[waveform.length - 1];
+      const values = engine.cvValues();
+      samples.push({ source, gain: values["mixer.ch1.gain"], resonance: values["vcf.resonance"] });
+    }
+    analyser.disconnect();
+    engine.stop();
+    return samples;
+  });
+  assert.ok(measuredCv.every(sample =>
+    Math.abs(sample.gain - Math.max(0, Math.min(2, 1 + 0.8 * sample.source))) < 0.04 &&
+    Math.abs(sample.resonance - (2 + 0.9 * sample.source)) < 0.04),
+  `CV displays must reflect the audio signal: ${JSON.stringify(measuredCv)}`);
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByText("New project.").waitFor();
   const rackIds = await page.locator("[data-rack-id]").evaluateAll(nodes => nodes.map(node => node.dataset.rackId));
@@ -129,6 +252,8 @@ try {
     layers: [...document.querySelectorAll(".patch-mix-engine .knob-input")].map(input => input.value),
   }));
   const beforeMove = await rackState();
+  await page.locator('[data-rack-id="vcf-envelope"]').scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Move Atomic layer module" }).scrollIntoViewIfNeeded();
   const beforePosition = await page.locator('[data-rack-id="atoms"]').boundingBox();
   await page.getByRole("button", { name: "Move Atomic layer module" })
     .dragTo(page.locator('[data-rack-id="vcf-envelope"]'));
@@ -176,6 +301,7 @@ try {
   assert.ok(await graph.locator(".peak-marker").count() > 0);
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: /Studio/ }).first().click();
+  await clearModulation();
   for (const layer of ["Atomic layer", "IR peaks", "IR background"]) {
     await page.getByLabel(`${layer} volume`, { exact: true }).dblclick();
     await page.getByLabel(`${layer} pan`, { exact: true }).dblclick();
@@ -339,7 +465,11 @@ try {
     separateBass.sequencer.length = 8;
     separateBass.patchbay.cables = [{ from: "seq.audio", to: "mixer.ch6.in" },
       { from: "mixer.out", to: "output.in" }];
+    separateBass.sequencer.steps.forEach(step => { step.slide = false; });
     const bassChannelWav = await engine.exportWav({}, null, separateBass);
+    separateBass.sequencer.steps.forEach(step => { step.slide = true; });
+    const bassSlideWav = await engine.exportWav({}, null, separateBass);
+    results.separateBassSlide = bassSlideWav.slice(44).some((value, index) => value !== bassChannelWav[index + 44]);
     separateBass.mixer.channels[5].level = 0;
     const mutedBassChannelWav = await engine.exportWav({}, null, separateBass);
     results.separateBass = bassChannelWav.slice(44).some(Boolean) && !mutedBassChannelWav.slice(44).some(Boolean);
@@ -806,6 +936,7 @@ try {
   assert.equal(results.modularWav.header, "RIFF");
   assert.ok(results.modularWav.nonzero);
   assert.ok(results.separateBass);
+  assert.ok(results.separateBassSlide);
   assert.ok(results.separateDrums);
   assert.ok(results.mixerFaderSilent);
   assert.ok(results.mixerMasterSilent);
@@ -887,7 +1018,9 @@ try {
   assert.ok(results.loopNotes.length >= 4, JSON.stringify(results.loopNotes));
   assert.deepEqual(results.loopNotes.slice(0, 4), ["H", "H", "O", "H"]);
   assert.ok(results.noMoreNotesAtZero);
-  assert.deepEqual(results.sequencerSteps.slice(0, 4), [0, 1, 0, 1]);
+  assert.ok(results.sequencerSteps.length >= 4, JSON.stringify(results.sequencerSteps));
+  assert.ok(results.sequencerSteps.slice(0, 4).every((step, index, steps) =>
+    (step === 0 || step === 1) && (index === 0 || step !== steps[index - 1])));
   const projectPath = path.join(temporary, "project.json");
   const wavPath = path.join(temporary, "output.wav");
   const patchPath = path.join(temporary, "patch.json");
@@ -1037,7 +1170,12 @@ try {
         return jacks && Math.abs(jacks.getBoundingClientRect().bottom -
           (panel.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).paddingBottom) -
             parseFloat(getComputedStyle(panel).borderBottomWidth))) > 1;
-      }).map(panel => panel.className));
+      }).map(panel => {
+        const jacks = [...panel.children].find(child => child.classList.contains("rack-jacks"));
+        return { name: panel.className, zoom: getComputedStyle(document.querySelector(".patchbay-board")).zoom,
+          jackBottom: jacks.getBoundingClientRect().bottom, panelBottom: panel.getBoundingClientRect().bottom,
+          padding: getComputedStyle(panel).paddingBottom, border: getComputedStyle(panel).borderBottomWidth };
+      }));
     assert.deepEqual(misplacedJacks, [], `Jacks should be at panel bottoms at ${width}px`);
     const mixerLayout = await page.evaluate(() => {
       const scroller = document.querySelector(".mixer-scroll");

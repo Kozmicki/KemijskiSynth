@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import Knob from "./Knob.js";
+import { useCvControl } from "./CvControls.js";
 
 export default function AudioControls({ state, busy, audio, onToggle, onAudio, onExport, getSpectrum }) {
+  const master = useCvControl("output.level", audio.master);
   const canvas = useRef(null);
   const spectrum = useRef(getSpectrum);
   spectrum.current = getSpectrum;
@@ -42,14 +44,14 @@ export default function AudioControls({ state, busy, audio, onToggle, onAudio, o
         {audio.muted ? "Unmute" : "Mute"}
       </button>
       <div className="master-control"><span>MASTER</span>
-        <Knob compact label="Master Volume" value={audio.master} defaultValue={initialAudioSettings.master}
+        <Knob cv="output.level" compact label="Master Volume" value={audio.master} defaultValue={initialAudioSettings.master}
           min={0} max={1} step={0.01} onChange={value => onAudio({ ...audio, master: value })} />
-        <output>{Math.round(audio.master * 100)}%</output>
+        <output>{Math.round(Math.max(0, Math.min(1, master.value)) * 100)}%</output>
       </div>
       <div className="transport-eq">
         {["high", "mid", "low"].map(band => <div className="transport-eq-band" key={band}>
           <span>{band.toUpperCase()}</span>
-          <Knob compact label={`Master EQ ${band}`} value={audio.eq[band]} defaultValue={initialAudioSettings.eq[band]}
+          <Knob cv={`eq.${band}`} compact label={`Master EQ ${band}`} value={audio.eq[band]} defaultValue={initialAudioSettings.eq[band]}
             min={-18} max={18} step={0.5}
             onChange={value => onAudio({ ...audio, eq: { ...audio.eq, [band]: value } })} />
         </div>)}

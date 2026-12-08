@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "./components/Header.js";
 import Sidebar from "./components/Sidebar.js";
 import PeriodicTable from "./components/PeriodicTable.js";
@@ -6,6 +6,7 @@ import MoleculeEditor from "./components/MoleculeEditor.js";
 import MoleculeInfo from "./components/MoleculeInfo.js";
 import SpectrumViewer from "./components/SpectrumViewer.js";
 import Synthesizer from "./components/Synthesizer.js";
+import { CvControls } from "./components/CvControls.js";
 import AudioControls from "./components/AudioControls.js";
 import Settings from "./components/Settings.js";
 import Library from "./components/Library.js";
@@ -47,6 +48,7 @@ export default function App() {
   const [error, setError] = useState("");
   const engine = useRef(null);
   if (!engine.current) engine.current = new AudioEngine();
+  const getCvValues = useCallback(() => engine.current.cvValues(), []);
   const playToken = useRef(0);
   const spectrumToken = useRef(0);
   const shortcuts = useRef({});
@@ -58,8 +60,14 @@ export default function App() {
   shortcuts.current = {
     s: saveProject, o: openProject, n: newProject, f: toggleFullscreen, e: exportAudio,
     toggle: togglePlayback,
-    volume: delta => changeAudio({ ...audio, master: Math.max(0, Math.min(1,
-      Math.round((audio.master + delta * preferences.masterStep) * 100) / 100)) }),
+    volume: delta => {
+      if (audio.mode === "modular" && audio.patchbay.cables.some(cable => cable.to === "output.level")) {
+        report("Master volume is controlled by CV.");
+        return;
+      }
+      changeAudio({ ...audio, master: Math.max(0, Math.min(1,
+        Math.round((audio.master + delta * preferences.masterStep) * 100) / 100)) });
+    },
     navigate: delta => setPage(current => {
       const index = navigationItems.findIndex(([id]) => id === current);
       return navigationItems[(index + delta + navigationItems.length) % navigationItems.length][0];
@@ -345,7 +353,7 @@ export default function App() {
   const info = <MoleculeInfo spectrum={spectrum} counts={parsed.counts} />;
   const library = <Library items={catalog} selectedId={spectrumId} onImport={importSpectrum}
     onSelect={id => { loadSpectrum(id); setPage("spectrum"); }} busy={loadingSpectrum} />;
-  return <div className="app-shell">
+  return <CvControls audio={audio} getValues={getCvValues}><div className="app-shell">
     <Sidebar page={page} onSelect={setPage} />
     <main className="workspace">
       <Header title={titles[page]} status={status} error={error} fullscreen={fullscreen}
@@ -380,5 +388,5 @@ export default function App() {
     <AudioControls state={playback} busy={busy || loadingSpectrum} audio={audio} onAudio={changeAudio} onToggle={togglePlayback}
       getSpectrum={() => engine.current.spectrum()}
       onExport={exportAudio} />
-  </div>;
+  </div></CvControls>;
 }

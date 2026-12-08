@@ -29,10 +29,10 @@ export default function MixEngine({ audio, onAudio, spectrum, counts, renderJack
           <label><input type="checkbox" checked={layer.solo} onChange={e => setLayer(name, "solo", e.target.checked)} /> Solo</label>
         </div>
         <div className="knob-grid">
-          <Knob label={`${title} volume`} value={layer.volume}
+          <Knob cv={`molecule.${name}.volume`} label={`${title} volume`} value={layer.volume}
             defaultValue={initialAudioSettings.layers[name].volume} min={0} max={1} step={0.01}
             format={v => `${Math.round(v * 100)}%`} onChange={v => setLayer(name, "volume", v)} />
-          <Knob label={`${title} pan`} value={layer.pan}
+          <Knob cv={`molecule.${name}.pan`} label={`${title} pan`} value={layer.pan}
             defaultValue={initialAudioSettings.layers[name].pan} min={-1} max={1} step={0.01}
             format={v => v === 0 ? "Center" : `${Math.round(Math.abs(v) * 100)}% ${v < 0 ? "L" : "R"}`}
             onChange={v => setLayer(name, "pan", v)} />

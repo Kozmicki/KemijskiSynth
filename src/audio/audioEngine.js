@@ -382,6 +382,15 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
   const nodes = [];
   const keep = node => { nodes.push(node); return node; };
   const cables = settings.patchbay.cables;
+  const cvMonitors = new Map();
+  const cvSampled = {};
+  const monitorCv = (id, source, scale, convert) => {
+    if (stopTime !== null || cvMonitors.has(id)) return;
+    const attenuator = keep(new Tone.Gain(1 / scale));
+    const analyser = keep(new Tone.Analyser("waveform", 32));
+    source.chain(attenuator, analyser);
+    cvMonitors.set(id, { analyser, scale, convert });
+  };
   const master = keep(new Tone.Gain(settings.muted ? 0 : settings.master * 0.65)).toDestination();
   const analyser = keep(new Tone.Analyser("fft", 64));
   master.connect(analyser);
@@ -742,7 +751,62 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       } else source.chain(gain, sum);
       return { sourceId, gain };
     });
+    const convert = (measured, current) => {
+      if (["vco.level", "vco2.level", "sub.level"].includes(id)) {
+        return measured / (current.patchbay.source === "both" ? 0.35 : 0.5);
+      }
+      if (id === "noise.level") return measured / 0.1;
+      if (/^drums\..*\.level$/.test(id)) return measured / 0.15;
+      if (id === "acid.amount" || id === "vcfEnvelope.amount") {
+        const range = 18000 - current.filter.cutoff;
+        return range > 0 ? measured / range : 0;
+      }
+      if (id.endsWith(".pulseWidth")) return (measured + 1) / 2;
+      if (id === "chorus.depth") return measured / 0.0035;
+      return measured;
+    };
+    monitorCv(id, shaper, Math.max(Math.abs(min), Math.abs(max), 1), convert);
     boundedCv.push({ target, min, max, value, enabled, base, gains });
+  }
+
+  if (cables.some(cable => cable.to === "vcf.cutoff")) {
+    monitorCv("vcf.cutoff", filter.frequency, 18000, value => value);
+  }
+  const effectTargets = new Map();
+  for (const route of effectCvGains) {
+    if (route.targetId === "vcf.cutoff" || route.targetId === "vca.level") continue;
+    const key = `${route.sourceId}>${route.targetId}`;
+    if (!effectTargets.has(route.targetId)) effectTargets.set(route.targetId, new Map());
+    const routes = effectTargets.get(route.targetId);
+    if (!routes.has(key)) routes.set(key, route.gain);
+  }
+  for (const [id, routes] of effectTargets) {
+    if (stopTime !== null) continue;
+    const sum = keep(new Tone.Gain());
+    for (const gain of routes.values()) gain.connect(sum);
+    monitorCv(id, sum, 10000, (modulation, current) => {
+      const tuning = /^(vco2?)\.(octave|semitone|fine)$/.exec(id);
+      if (tuning) {
+        const values = tuning[1] === "vco" ? current.synth.vco : current.modules.vco2;
+        const cents = { octave: 1200, semitone: 100, fine: 1 }[tuning[2]];
+        return values[tuning[2]] + modulation / cents;
+      }
+      if (id.startsWith("eq.")) {
+        const gain = Math.abs(10 ** (current.eq[id.slice(3)] / 20) + modulation);
+        return gain > 0 ? 20 * Math.log10(gain) : -18;
+      }
+      if (id === "vcf.resonance") return current.filter.q + modulation;
+      if (id === "output.level") return (current.muted ? 0 : current.master) + modulation / 0.65;
+      return modulation;
+    });
+  }
+  if (cables.some(cable => cable.to === "vca.level") && stopTime === null) {
+    const sum = keep(new Tone.Gain());
+    if (hasPatchCable(cables, "env.cv", "vca.level")) envelopeCv.connect(sum);
+    if (settings.synth.lfo.enabled && hasPatchCable(cables, "lfo.cv", "vca.level")) lfoVcaGain.connect(sum);
+    for (const route of effectCvGains) if (route.targetId === "vca.level") route.gain.connect(sum);
+    monitorCv("vca.level", sum, 1, (modulation, current) =>
+      (hasPatchCable(cables, "env.cv", "vca.level") ? modulation : 1 + modulation) * current.synth.vca.level);
   }
 
   const ports = {
@@ -798,7 +862,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     subOscillator, subGain, noise, noiseGain, moleculeSources, moleculePanners, moleculeLevels,
     plan,
     lfo, lfoDepths, lfoFilterGain, lfoPitchGain, lfoVcaGain, envelopeCv, filterEnvelopeGain,
-    effectCvGains, boundedCv, distortionAmount, modulatedDistortion,
+    effectCvGains, boundedCv, distortionAmount, modulatedDistortion, cvMonitors, cvSampled,
     acidEnvelope, acidGain, vcfEnvelope, vcfEnvelopeGain,
     currentNoteFrequency: sequence.notes[0].frequency, settings, sequence, transport: null,
   };
@@ -845,7 +909,9 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     const values = sampleSources(time, current);
     const modulation = cvSources.reduce((sum, [sourceId]) =>
       sum + (hasPatchCable(cables, sourceId, target) ? values[sourceId] : 0), 0);
-    return Math.max(min, Math.min(max, base + modulation * (max - min) * 0.25));
+    const value = Math.max(min, Math.min(max, base + modulation * (max - min) * 0.25));
+    if (stopTime === null) Tone.getDraw().schedule(() => { cvSampled[target] = value; }, time);
+    return value;
   };
   const triggerEnvelopes = (time, duration, velocity, current) => {
     for (const parameter of ["attack", "decay", "sustain", "release"]) {
@@ -897,16 +963,24 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
       ? sampleControl("acid.accent", current.acid.accent, 0, 1, time, current) : 0.35;
     const velocity = Math.min(1, 0.65 * Math.max(0.12, note.strength) *
       (accented ? 1 + accentAmount : 1));
-    if (bassSynth) bassSynth.triggerAttackRelease(note.frequency, interval * 0.8, time, velocity);
     const pitchConnected = hasPatchCable(current.patchbay.cables, "seq.pitch", "vco.pitch");
+    const glideTime = note.slide ? (current.acid.enabled
+      ? sampleControl("acid.slide", current.acid.slide, 0, 0.3, time, current) : interval * 0.5)
+      : sampleControl("vco.portamento", current.synth.portamento, 0, 0.5, time, current);
+    if (bassSynth) {
+      const previousFrequency = bassSynth.frequency.getValueAtTime(time);
+      bassSynth.triggerAttackRelease(note.frequency, interval * 0.8, time, velocity);
+      if ((note.slide || glideTime > 0) && index > 0) {
+        bassSynth.frequency.cancelScheduledValues(time);
+        bassSynth.frequency.setValueAtTime(previousFrequency, time);
+        bassSynth.frequency.linearRampToValueAtTime(note.frequency, time + Math.min(glideTime, interval * 0.8));
+      }
+    }
     if (pitchConnected) {
       const frequency = note.frequency * vcoPitchRatio(current);
       graph.currentNoteFrequency = note.frequency;
       const previousFrequency = oscillator.frequency.getValueAtTime(time);
       oscillator.frequency.cancelScheduledValues(time);
-      const glideTime = note.slide ? (current.acid.enabled
-        ? sampleControl("acid.slide", current.acid.slide, 0, 0.3, time, current) : interval * 0.5)
-        : sampleControl("vco.portamento", current.synth.portamento, 0, 0.5, time, current);
       if ((note.slide || glideTime > 0) && index > 0) {
         const slideTime = Math.min(glideTime, interval * 0.8);
         oscillator.frequency.setValueAtTime(previousFrequency, time);
@@ -1227,6 +1301,17 @@ export class AudioEngine {
     const level = meter => meter ? Math.max(...meter.getValue()) : 0;
     return { channels: this.graph.mixerChannels.map(channel => level(channel?.meter)),
       master: level(this.graph.mixerMasterMeter) };
+  }
+
+  cvValues() {
+    if (!this.graph?.modular) return {};
+    const graph = this.graph;
+    const values = { ...graph.cvSampled };
+    for (const [id, monitor] of graph.cvMonitors) {
+      const waveform = monitor.analyser.getValue();
+      values[id] = monitor.convert(waveform[waveform.length - 1] * monitor.scale, graph.settings);
+    }
+    return values;
   }
 
   async play(counts, spectrum, settings, onNote = null, options = {}) {

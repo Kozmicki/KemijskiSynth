@@ -105,7 +105,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
   };
   const jacks = (renderJack, ids) => renderJack && <div className="rack-jacks">{ids.map(renderJack)}</div>;
   const tempo = <div className="tempo-control">
-    <Knob label="Melody and effects tempo" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
+    <Knob cv="tempo.bpm" label="Melody and effects tempo" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
       min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
   </div>;
   const acidControls = (renderJack, moduleProps, renderHandle) => <div
@@ -125,16 +125,16 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         fx: { ...audio.fx, distortion: { enabled: true, amount: 0.35, mix: 0.25 } } })}>Acid preset</button></div>
     <div className="acid-knobs">
       <div className="knob-grid">
-        <Knob label="Envelope amount" value={audio.acid.amount} defaultValue={initialAudioSettings.acid.amount} min={0} max={1} step={0.01}
+        <Knob cv="acid.amount" label="Envelope amount" value={audio.acid.amount} defaultValue={initialAudioSettings.acid.amount} min={0} max={1} step={0.01}
           format={v => `${Math.round(v * 100)}%`} onChange={v => setAcid("amount", v)} />
-        <Knob label="Filter decay" value={audio.acid.decay} defaultValue={initialAudioSettings.acid.decay} min={0.03} max={2} step={0.01}
+        <Knob cv="acid.decay" label="Filter decay" value={audio.acid.decay} defaultValue={initialAudioSettings.acid.decay} min={0.03} max={2} step={0.01}
           logarithmic unit=" s" onChange={v => setAcid("decay", v)} />
       </div>
       <div className="knob-grid">
-        <Knob label="Accent" value={audio.acid.accent} defaultValue={initialAudioSettings.acid.accent}
+        <Knob cv="acid.accent" label="Accent" value={audio.acid.accent} defaultValue={initialAudioSettings.acid.accent}
           min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
           onChange={v => setAcid("accent", v)} />
-        <Knob label="Slide" value={audio.acid.slide} defaultValue={initialAudioSettings.acid.slide}
+        <Knob cv="acid.slide" label="Slide" value={audio.acid.slide} defaultValue={initialAudioSettings.acid.slide}
           min={0} max={0.3} step={0.01} unit=" s" onChange={v => setAcid("slide", v)} />
       </div>
     </div>
@@ -152,19 +152,19 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           checked={audio.synth.filterEnvelope.enabled}
           onChange={event => setFilterEnvelope("enabled", event.target.checked)} /> Enabled</label></div>
       <div className="knob-grid">
-        <Knob label="Amount" value={audio.synth.filterEnvelope.amount}
+        <Knob cv="vcfEnvelope.amount" label="Amount" value={audio.synth.filterEnvelope.amount}
           defaultValue={initialAudioSettings.synth.filterEnvelope.amount} min={0} max={1} step={0.01}
           format={v => `${Math.round(v * 100)}%`} onChange={v => setFilterEnvelope("amount", v)} />
-        <Knob label="Attack" value={audio.synth.filterEnvelope.attack}
+        <Knob cv="vcfEnvelope.attack" label="Attack" value={audio.synth.filterEnvelope.attack}
           defaultValue={initialAudioSettings.synth.filterEnvelope.attack} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => setFilterEnvelope("attack", v)} />
-        <Knob label="Decay" value={audio.synth.filterEnvelope.decay}
+        <Knob cv="vcfEnvelope.decay" label="Decay" value={audio.synth.filterEnvelope.decay}
           defaultValue={initialAudioSettings.synth.filterEnvelope.decay} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => setFilterEnvelope("decay", v)} />
-        <Knob label="Sustain" value={audio.synth.filterEnvelope.sustain}
+        <Knob cv="vcfEnvelope.sustain" label="Sustain" value={audio.synth.filterEnvelope.sustain}
           defaultValue={initialAudioSettings.synth.filterEnvelope.sustain} min={0} max={1} step={0.01}
           format={v => `${Math.round(v * 100)}%`} onChange={v => setFilterEnvelope("sustain", v)} />
-        <Knob label="Release" value={audio.synth.filterEnvelope.release}
+        <Knob cv="vcfEnvelope.release" label="Release" value={audio.synth.filterEnvelope.release}
           defaultValue={initialAudioSettings.synth.filterEnvelope.release} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => setFilterEnvelope("release", v)} />
       </div>
@@ -178,13 +178,13 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       <div className="card-heading">{!renderHandle && <div><p className="eyebrow">AMPLIFIER ENVELOPE</p><h2>ADSR</h2></div>}
         <div className="adsr-caption-row"><span className="pill adsr-caption">Attack · Decay · Sustain · Release</span></div></div>
       <div className="knob-grid">
-        <Knob label="Attack" value={audio.attack} defaultValue={initialAudioSettings.attack} min={0.01} max={3} step={0.01} unit=" s"
+        <Knob cv="env.attack" label="Attack" value={audio.attack} defaultValue={initialAudioSettings.attack} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => set("attack", v)} />
-        <Knob label="Decay" value={audio.decay} defaultValue={initialAudioSettings.decay} min={0.01} max={3} step={0.01} unit=" s"
+        <Knob cv="env.decay" label="Decay" value={audio.decay} defaultValue={initialAudioSettings.decay} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => set("decay", v)} />
-        <Knob label="Sustain" value={audio.sustain} defaultValue={initialAudioSettings.sustain} min={0} max={1} step={0.01}
+        <Knob cv="env.sustain" label="Sustain" value={audio.sustain} defaultValue={initialAudioSettings.sustain} min={0} max={1} step={0.01}
           format={v => `${Math.round(v * 100)}%`} onChange={v => set("sustain", v)} />
-        <Knob label="Release" value={audio.release} defaultValue={initialAudioSettings.release} min={0.01} max={3} step={0.01} unit=" s"
+        <Knob cv="env.release" label="Release" value={audio.release} defaultValue={initialAudioSettings.release} min={0.01} max={3} step={0.01} unit=" s"
           logarithmic digits={2} onChange={v => set("release", v)} />
       </div>
       <p className="hint">The envelope starts with each layer. Stop and pause quickly silence all voices; release is used when exporting WAV.</p>
@@ -207,17 +207,17 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             </label>
           </div>
           <div className="knob-grid">
-            <Knob label="Octave" value={audio.synth.vco.octave} defaultValue={initialAudioSettings.synth.vco.octave} min={-3} max={3} step={1} digits={0}
-              format={v => `${v > 0 ? "+" : ""}${v} oct`} onChange={v => setVco("octave", v)} />
-            <Knob label="Semitone" value={audio.synth.vco.semitone} defaultValue={initialAudioSettings.synth.vco.semitone} min={-12} max={12} step={1} digits={0}
-              format={v => `${v > 0 ? "+" : ""}${v}`} onChange={v => setVco("semitone", v)} />
-            <Knob label="Fine tune" value={audio.synth.vco.fine} defaultValue={initialAudioSettings.synth.vco.fine} min={-100} max={100} step={1} digits={0} unit=" ct"
+            <Knob cv="vco.octave" label="Octave" value={audio.synth.vco.octave} defaultValue={initialAudioSettings.synth.vco.octave} min={-3} max={3} step={1} digits={0}
+              format={v => `${v > 0 ? "+" : ""}${Number(v.toFixed(2))} oct`} onChange={v => setVco("octave", v)} />
+            <Knob cv="vco.semitone" label="Semitone" value={audio.synth.vco.semitone} defaultValue={initialAudioSettings.synth.vco.semitone} min={-12} max={12} step={1} digits={0}
+              format={v => `${v > 0 ? "+" : ""}${Number(v.toFixed(2))}`} onChange={v => setVco("semitone", v)} />
+            <Knob cv="vco.fine" label="Fine tune" value={audio.synth.vco.fine} defaultValue={initialAudioSettings.synth.vco.fine} min={-100} max={100} step={1} digits={0} unit=" ct"
               onChange={v => setVco("fine", v)} />
-            <Knob label="VCO level" value={audio.synth.vco.level} defaultValue={initialAudioSettings.synth.vco.level} min={0} max={1} step={0.01}
+            <Knob cv="vco.level" label="VCO level" value={audio.synth.vco.level} defaultValue={initialAudioSettings.synth.vco.level} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setVco("level", v)} />
-            <Knob label="Pulse width" value={audio.synth.pulseWidth} defaultValue={initialAudioSettings.synth.pulseWidth} min={0.05} max={0.95} step={0.01}
+            <Knob cv="vco.pulseWidth" label="Pulse width" value={audio.synth.pulseWidth} defaultValue={initialAudioSettings.synth.pulseWidth} min={0.05} max={0.95} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("pulseWidth", v)} />
-            <Knob label="Portamento" value={audio.synth.portamento} defaultValue={initialAudioSettings.synth.portamento}
+            <Knob cv="vco.portamento" label="Portamento" value={audio.synth.portamento} defaultValue={initialAudioSettings.synth.portamento}
               min={0} max={0.5} step={0.01} format={v => v === 0 ? "Off" : `${v.toFixed(2)} s`}
               onChange={v => setSynth("portamento", v)} />
           </div>
@@ -235,7 +235,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             {[["octave", "Octave", -3, 3, 1], ["semitone", "Semitone", -12, 12, 1],
               ["fine", "Fine tune", -100, 100, 1], ["level", "VCO 2 level", 0, 1, 0.01],
               ["pulseWidth", "Pulse width", 0.05, 0.95, 0.01]].map(([key, label, min, max, step]) =>
-              <Knob key={key} label={label} value={audio.modules.vco2[key]} defaultValue={initialAudioSettings.modules.vco2[key]}
+              <Knob key={key} cv={`vco2.${key}`} label={label} value={audio.modules.vco2[key]} defaultValue={initialAudioSettings.modules.vco2[key]}
                 min={min} max={max} step={step} onChange={value => setModule("vco2", key, value)} />)}
           </div>
           {jacks(renderJack, ["vco2.out", "vco2.pitch", "vco2.octave", "vco2.semitone", "vco2.fine", "vco2.level", "vco2.pulseWidth"])}
@@ -245,7 +245,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           {renderHandle && renderHandle("sub", "SUB")}
           {!renderHandle && <div className="module-control-heading"><h3>SUB</h3></div>}
           <div className="knob-grid">
-            <Knob label="Sub level" value={audio.synth.subLevel} defaultValue={initialAudioSettings.synth.subLevel} min={0} max={1} step={0.01}
+            <Knob cv="sub.level" label="Sub level" value={audio.synth.subLevel} defaultValue={initialAudioSettings.synth.subLevel} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("subLevel", v)} />
           </div>
           {jacks(renderJack, ["sub.out", "sub.level"])}
@@ -255,7 +255,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           {renderHandle && renderHandle("noise", "Noise")}
           {!renderHandle && <div className="module-control-heading"><h3>NOISE</h3></div>}
           <div className="knob-grid">
-            <Knob label="Noise mix" value={audio.synth.noiseLevel} defaultValue={initialAudioSettings.synth.noiseLevel} min={0} max={1} step={0.01}
+            <Knob cv="noise.level" label="Noise mix" value={audio.synth.noiseLevel} defaultValue={initialAudioSettings.synth.noiseLevel} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setSynth("noiseLevel", v)} />
           </div>
           <label className="module-select">Noise color
@@ -284,9 +284,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             </select></label>
           </div>
           <div className="knob-grid">
-            <Knob label="Rate" value={audio.synth.lfo.rate} defaultValue={initialAudioSettings.synth.lfo.rate} min={0.05} max={20} step={0.05}
+            <Knob cv="lfo.rate" label="Rate" value={audio.synth.lfo.rate} defaultValue={initialAudioSettings.synth.lfo.rate} min={0.05} max={20} step={0.05}
               unit=" Hz" logarithmic digits={2} onChange={v => setLfo("rate", v)} />
-            <Knob label="Depth" value={audio.synth.lfo.depth} defaultValue={initialAudioSettings.synth.lfo.depth} min={0} max={1} step={0.01}
+            <Knob cv="lfo.depth" label="Depth" value={audio.synth.lfo.depth} defaultValue={initialAudioSettings.synth.lfo.depth} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setLfo("depth", v)} />
           </div>
           {jacks(renderJack, ["lfo.cv", "lfo.rate", "lfo.depth"])}
@@ -302,10 +302,10 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             {["sine", "triangle", "square", "sawtooth"].map(type => <option key={type} value={type}>{type}</option>)}
           </select></label>
           <div className="knob-grid">
-            <Knob label="Rate" value={audio.modules[id].rate} defaultValue={initialAudioSettings.modules[id].rate}
+            <Knob cv={`${id}.rate`} label="Rate" value={audio.modules[id].rate} defaultValue={initialAudioSettings.modules[id].rate}
               min={0.05} max={20} step={0.05} unit=" Hz" logarithmic digits={2}
               onChange={value => setModule(id, "rate", value)} />
-            <Knob label="Depth" value={audio.modules[id].depth} defaultValue={initialAudioSettings.modules[id].depth}
+            <Knob cv={`${id}.depth`} label="Depth" value={audio.modules[id].depth} defaultValue={initialAudioSettings.modules[id].depth}
               min={0} max={1} step={0.01} format={value => `${Math.round(value * 100)}%`}
               onChange={value => setModule(id, "depth", value)} />
           </div>
@@ -332,9 +332,9 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <option value="peaking">Peaking</option><option value="allpass">All-pass</option>
           </select>
           <div className="knob-grid">
-            <Knob label="Cutoff" value={audio.filter.cutoff} defaultValue={initialAudioSettings.filter.cutoff} min={40} max={18000} step={10} unit=" Hz"
+            <Knob cv="vcf.cutoff" label="Cutoff" value={audio.filter.cutoff} defaultValue={initialAudioSettings.filter.cutoff} min={40} max={18000} step={10} unit=" Hz"
               logarithmic digits={0} onChange={v => setFilter("cutoff", v)} />
-            <Knob label="Resonance" value={audio.filter.q} defaultValue={initialAudioSettings.filter.q} min={0.1} max={20} step={0.1}
+            <Knob cv="vcf.resonance" label="Resonance" value={audio.filter.q} defaultValue={initialAudioSettings.filter.q} min={0.1} max={20} step={0.1}
               logarithmic onChange={v => setFilter("q", v)} />
           </div>
           <label>Slope <select aria-label="Filter slope" value={audio.filter.slope}
@@ -355,10 +355,10 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
               <option key={type} value={type}>{type}</option>)}
           </select>
           <div className="knob-grid">
-            <Knob label="Cutoff" value={audio.modules[id].cutoff} defaultValue={initialAudioSettings.modules[id].cutoff}
+            <Knob cv={`${id}.cutoff`} label="Cutoff" value={audio.modules[id].cutoff} defaultValue={initialAudioSettings.modules[id].cutoff}
               min={40} max={18000} step={10} unit=" Hz" logarithmic digits={0}
               onChange={value => setModule(id, "cutoff", value)} />
-            <Knob label="Resonance" value={audio.modules[id].q} defaultValue={initialAudioSettings.modules[id].q}
+            <Knob cv={`${id}.resonance`} label="Resonance" value={audio.modules[id].q} defaultValue={initialAudioSettings.modules[id].q}
               min={0.1} max={20} step={0.1} logarithmic onChange={value => setModule(id, "q", value)} />
           </div>
           <label>Slope <select aria-label={`${id.toUpperCase()} slope`} value={audio.modules[id].slope}
@@ -373,7 +373,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           {renderHandle && renderHandle("vca", "VCA")}
           {!renderHandle && <strong>VCA · output level</strong>}
           <div className="knob-grid">
-            <Knob label="VCA level" value={audio.synth.vca.level} defaultValue={initialAudioSettings.synth.vca.level} min={0} max={1} step={0.01}
+            <Knob cv="vca.level" label="VCA level" value={audio.synth.vca.level} defaultValue={initialAudioSettings.synth.vca.level} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={v => setVca("level", v)} />
           </div>
           <p className="hint">Connect ADSR and LFO CV to VCA jacks in the modular patchbay.</p>
@@ -381,7 +381,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         </div>
         {renderJack && ["vca2", "vca3"].map(id => <div className={`fx-card patch-module patch-module-${id}`} key={id} {...moduleProps(id)}>
           {renderHandle(id, id.toUpperCase())}
-          <Knob label={`${id.toUpperCase()} level`} value={audio.modules[id].level}
+          <Knob cv={`${id}.level`} label={`${id.toUpperCase()} level`} value={audio.modules[id].level}
             defaultValue={initialAudioSettings.modules[id].level} min={0} max={1} step={0.01}
             format={v => `${Math.round(v * 100)}%`} onChange={v => setModule(id, "level", v)} />
           {jacks(renderJack, [`${id}.in`, `${id}.out`, `${id}.level`])}
@@ -389,7 +389,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         {renderJack && <div className="fx-card patch-module patch-module-vcamixer" {...moduleProps("vcamixer")}>
           {renderHandle("vcamixer", "VCA mixer")}
           <div className="knob-grid">{audio.modules.vcaMixer.levels.map((level, index) =>
-            <Knob label={`VCA mixer channel ${index + 1} level`} value={level}
+            <Knob cv={`vcaMixer.ch${index + 1}.level`} label={`VCA mixer channel ${index + 1} level`} value={level}
               key={index}
               defaultValue={1} min={0} max={1} step={0.01}
               format={v => `${Math.round(v * 100)}%`} onChange={value => onAudio({ ...audio,
@@ -404,15 +404,15 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
           {renderHandle && renderHandle("eq", "EQ")}
           {!renderHandle && <strong>Three-band EQ</strong>}
           <div className="knob-grid">
-            <Knob label="Low" value={audio.eq.low} defaultValue={initialAudioSettings.eq.low}
+            <Knob cv="eq.low" label="Low" value={audio.eq.low} defaultValue={initialAudioSettings.eq.low}
               min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("low", v)} />
-            <Knob label="Mid" value={audio.eq.mid} defaultValue={initialAudioSettings.eq.mid}
+            <Knob cv="eq.mid" label="Mid" value={audio.eq.mid} defaultValue={initialAudioSettings.eq.mid}
               min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("mid", v)} />
-            <Knob label="High" value={audio.eq.high} defaultValue={initialAudioSettings.eq.high}
+            <Knob cv="eq.high" label="High" value={audio.eq.high} defaultValue={initialAudioSettings.eq.high}
               min={-18} max={18} step={0.5} unit=" dB" onChange={v => setEq("high", v)} />
-            <Knob label="Low crossover" value={audio.eq.lowFrequency} defaultValue={initialAudioSettings.eq.lowFrequency}
+            <Knob cv="eq.lowFrequency" label="Low crossover" value={audio.eq.lowFrequency} defaultValue={initialAudioSettings.eq.lowFrequency}
               min={40} max={950} step={10} unit=" Hz" logarithmic digits={0} onChange={v => setEq("lowFrequency", v)} />
-            <Knob label="High crossover" value={audio.eq.highFrequency} defaultValue={initialAudioSettings.eq.highFrequency}
+            <Knob cv="eq.highFrequency" label="High crossover" value={audio.eq.highFrequency} defaultValue={initialAudioSettings.eq.highFrequency}
               min={1000} max={12000} step={50} unit=" Hz" logarithmic digits={0} onChange={v => setEq("highFrequency", v)} />
           </div>
           {jacks(renderJack, ["eq.low", "eq.mid", "eq.high", "eq.lowFrequency", "eq.highFrequency"])}
@@ -432,48 +432,48 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
             <label className="toggle-title"><input type="checkbox" checked={fx.enabled}
               aria-label={renderHandle ? labels[name] : undefined} onChange={e => setFx(name, "enabled", e.target.checked)} /> {renderHandle ? "Enabled" : labels[name]}</label>
             {name === "distortion" && <div className="knob-grid">
-              <Knob label="Drive" value={fx.amount} defaultValue={initialAudioSettings.fx.distortion.amount}
+              <Knob cv="distortion.drive" label="Drive" value={fx.amount} defaultValue={initialAudioSettings.fx.distortion.amount}
                 min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                 onChange={v => setFx(name, "amount", v)} />
-              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.distortion.mix}
+              <Knob cv="distortion.mix" label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.distortion.mix}
                 min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                 onChange={v => setFx(name, "mix", v)} />
             </div>}
             {(name === "chorus" || name === "phaser") && <div className="knob-grid">
-              <Knob label="Rate" value={fx.rate} defaultValue={initialAudioSettings.fx[name].rate}
+              <Knob cv={`${name}.rate`} label="Rate" value={fx.rate} defaultValue={initialAudioSettings.fx[name].rate}
                 min={0.1} max={8} step={0.1} unit=" Hz" logarithmic
                 onChange={v => setFx(name, "rate", v)} />
-              {"depth" in fx && <Knob label="Depth" value={fx.depth}
+              {"depth" in fx && <Knob cv={`${name}.depth`} label="Depth" value={fx.depth}
                 defaultValue={initialAudioSettings.fx.chorus.depth} min={0} max={1} step={0.01}
                 format={v => `${Math.round(v * 100)}%`} onChange={v => setFx(name, "depth", v)} />}
-              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx[name].mix}
+              <Knob cv={`${name}.mix`} label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx[name].mix}
                 min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                 onChange={v => setFx(name, "mix", v)} />
             </div>}
             {name === "delay" && <>
               <label className="inline-controls"><input type="checkbox" checked={fx.sync} onChange={e => setFx(name, "sync", e.target.checked)} /> Sync to BPM (1/8)</label>
               <div className="knob-grid">
-                <Knob label="Time" value={fx.time} defaultValue={initialAudioSettings.fx.delay.time}
+                <Knob cv="delay.time" label="Time" value={fx.time} defaultValue={initialAudioSettings.fx.delay.time}
                   min={0.05} max={1.5} step={0.01} unit=" s" logarithmic onChange={v => setFx(name, "time", v)} />
-                <Knob label="Feedback" value={fx.feedback} defaultValue={initialAudioSettings.fx.delay.feedback}
+                <Knob cv="delay.feedback" label="Feedback" value={fx.feedback} defaultValue={initialAudioSettings.fx.delay.feedback}
                   min={0} max={0.85} step={0.01} format={v => `${Math.round(v * 100)}%`}
                   onChange={v => setFx(name, "feedback", v)} />
-                <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.delay.mix}
+                <Knob cv="delay.mix" label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.delay.mix}
                   min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                   onChange={v => setFx(name, "mix", v)} />
               </div>
             </>}
             {name === "reverb" && <div className="knob-grid">
-              <Knob label="Room" value={fx.room} defaultValue={initialAudioSettings.fx.reverb.room}
+              <Knob cv="reverb.room" label="Room" value={fx.room} defaultValue={initialAudioSettings.fx.reverb.room}
                 min={0} max={0.95} step={0.01} format={v => `${Math.round(v * 100)}%`}
                 onChange={v => setFx(name, "room", v)} />
-              <Knob label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.reverb.mix}
+              <Knob cv="reverb.mix" label="Mix" value={fx.mix} defaultValue={initialAudioSettings.fx.reverb.mix}
                 min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                 onChange={v => setFx(name, "mix", v)} />
             </div>}
             {name === "gate" && <>
               <div className="knob-grid">
-                <Knob label="Depth" value={fx.depth} defaultValue={initialAudioSettings.fx.gate.depth}
+                <Knob cv="gate.depth" label="Depth" value={fx.depth} defaultValue={initialAudioSettings.fx.gate.depth}
                   min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
                   onChange={v => setFx(name, "depth", v)} />
               </div>
@@ -486,7 +486,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
         {renderJack && <div className="fx-card patch-module patch-module-output" {...moduleProps("output")}>
           {renderHandle("output", "Output")}
           <div className="knob-grid">
-            <Knob label="Master rack" value={audio.master} defaultValue={initialAudioSettings.master}
+            <Knob cv="output.level" label="Master rack" value={audio.master} defaultValue={initialAudioSettings.master}
               min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
               onChange={v => onAudio({ ...audio, master: v })} />
           </div>
@@ -576,7 +576,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       {Object.entries({ kick: "Kick", snare: "Snare", closedHat: "Closed hi-hat", openHat: "Open hi-hat" }).map(([name, label]) =>
         <div className="drum-row" key={name}>
           <strong>{label}</strong>
-          <Knob label={`${label} volume`} value={audio.drumLevels[name]} defaultValue={1}
+          <Knob cv={`drums.${name}.level`} label={`${label} volume`} value={audio.drumLevels[name]} defaultValue={1}
             min={0} max={1} step={0.01} onChange={value => setDrumLevel(name, value)} />
           <div className="drum-steps">{audio.drums[name].map((enabled, index) =>
             <button key={index} aria-label={`${label} step ${index + 1}`} aria-pressed={enabled}

@@ -288,6 +288,28 @@ test("početne randomizirane postavke zadržavaju tempo 150 i maksimalne glasno�
   assert.deepEqual(randomized.drumLevels, { kick: 1, snare: 1, closedHat: 1, openHat: 1 });
 });
 
+test("randomizing keeps CV-connected controls at their saved base values", () => {
+  const settings = structuredClone(initialAudioSettings);
+  settings.mode = "modular";
+  settings.synth.noiseLevel = 0.5;
+  settings.synth.subLevel = 0.5;
+  settings.patchbay.cables.push(
+    { from: "lfo.cv", to: "env.attack" },
+    { from: "lfo.cv", to: "vcf.resonance" },
+    { from: "lfo.cv", to: "sub.level" },
+    { from: "lfo.cv", to: "vcaMixer.ch1.level" },
+    { from: "lfo.cv", to: "distortion.drive" });
+  const randomized = randomizeKnobs(settings, () => 0);
+  assert.equal(randomized.attack, settings.attack);
+  assert.equal(randomized.filter.q, settings.filter.q);
+  assert.equal(randomized.synth.subLevel, settings.synth.subLevel);
+  assert.equal(randomized.modules.vcaMixer.levels[0], settings.modules.vcaMixer.levels[0]);
+  assert.equal(randomized.fx.distortion.amount, settings.fx.distortion.amount);
+  assert.notEqual(randomized.synth.noiseLevel, settings.synth.noiseLevel);
+  settings.mode = "melody";
+  assert.notEqual(randomizeKnobs(settings, () => 0).filter.q, settings.filter.q);
+});
+
 test("random cable patterns have valid source paths and mandatory gate and pitch", () => {
   for (const source of ["vco", "molecule", "both"]) {
     for (let i = 0; i < 200; i++) {

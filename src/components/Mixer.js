@@ -1,6 +1,22 @@
 import { useEffect, useRef } from "react";
 import { mixerChannelCount } from "../audio/patchbay.js";
 import Knob from "./Knob.js";
+import { useCvControl } from "./CvControls.js";
+
+function MixerFader({ index, level, onChange }) {
+  const control = useCvControl(`mixer.ch${index + 1}.level`, level);
+  const value = Math.max(0, Math.min(1, control.value));
+  return <input className={`mixer-fader${control.locked ? " cv-locked" : ""}`} type="range" min="0" max="1" step="0.01"
+    aria-label={`Channel ${index + 1} level`} value={value} disabled={control.locked}
+    title={control.locked ? (control.monitored ? "Controlled by CV" : "CV connected; start playback to monitor") : ""}
+    onChange={event => onChange(Number(event.target.value))}
+    onDoubleClick={() => { if (!control.locked) onChange(1); }} />;
+}
+
+function MixerLevel({ index, level }) {
+  const control = useCvControl(`mixer.ch${index + 1}.level`, level);
+  return <output>{Math.round(Math.max(0, Math.min(1, control.value)) * 100)}%</output>;
+}
 
 export default function Mixer({ audio, onAudio, renderJack, getLevels, moduleProps, renderHandle }) {
   const meters = useRef([]);
@@ -40,28 +56,25 @@ export default function Mixer({ audio, onAudio, renderJack, getLevels, modulePro
     <div className="mixer-scroll"><div className="mixer-strips">
       {audio.mixer.channels.map((channel, index) => <div className="mixer-strip" key={index}>
         <strong>CH {index + 1}</strong>
-        <Knob label={`Channel ${index + 1} gain`} value={channel.gain} defaultValue={1}
+        <Knob cv={`mixer.ch${index + 1}.gain`} label={`Channel ${index + 1} gain`} value={channel.gain} defaultValue={1}
           min={0} max={2} step={0.01} onChange={value => setChannel(index, "gain", value)} />
-        <Knob label={`Channel ${index + 1} pan`} value={channel.pan} defaultValue={0}
+        <Knob cv={`mixer.ch${index + 1}.pan`} label={`Channel ${index + 1} pan`} value={channel.pan} defaultValue={0}
           min={-1} max={1} step={0.01} onChange={value => setChannel(index, "pan", value)} />
         <div className="mixer-fader-row">
-          <input className="mixer-fader" type="range" min="0" max="1" step="0.01"
-            aria-label={`Channel ${index + 1} level`} value={channel.level}
-            onChange={event => setChannel(index, "level", Number(event.target.value))}
-            onDoubleClick={() => setChannel(index, "level", 1)} />
+          <MixerFader index={index} level={channel.level} onChange={value => setChannel(index, "level", value)} />
           {meter(index, `Channel ${index + 1} signal level`)}
         </div>
-        <output>{Math.round(channel.level * 100)}%</output>
+        <MixerLevel index={index} level={channel.level} />
         <div className="mixer-strip-jacks">{["in", "gain", "pan", "level"].map(port =>
           renderJack(`mixer.ch${index + 1}.${port}`))}</div>
       </div>)}
       <div className="mixer-strip mixer-master">
         <strong>MASTER</strong>
-        <Knob label="Mixer master gain" value={audio.mixer.gain} defaultValue={1}
+        <Knob cv="mixer.master.gain" label="Mixer master gain" value={audio.mixer.gain} defaultValue={1}
           min={0} max={2} step={0.01} onChange={value => setMaster("gain", value)} />
-        <Knob label="Mixer master pan" value={audio.mixer.pan} defaultValue={0}
+        <Knob cv="mixer.master.pan" label="Mixer master pan" value={audio.mixer.pan} defaultValue={0}
           min={-1} max={1} step={0.01} onChange={value => setMaster("pan", value)} />
-        <Knob label="Mixer master level" value={audio.mixer.level} defaultValue={1}
+        <Knob cv="mixer.master.level" label="Mixer master level" value={audio.mixer.level} defaultValue={1}
           min={0} max={1} step={0.01} onChange={value => setMaster("level", value)} />
         {meter(mixerChannelCount, "Mixer master signal level")}
         <div className="mixer-strip-jacks">{["gain", "pan", "level"].map(port =>

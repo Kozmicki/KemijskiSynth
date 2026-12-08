@@ -52,6 +52,36 @@ try {
     assert.ok(layout.titleSizes.every(size => size === "16px"), `Module titles at ${width}px`);
   }
   await page.setViewportSize(originalViewport);
+  const modulation = page.locator('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]');
+  while (await modulation.count()) {
+    const count = await modulation.count();
+    await modulation.first().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(previous =>
+      document.querySelectorAll('.patch-cable-hit[data-from="lfo.cv"], .patch-cable-hit[data-from="env.cv"]').length < previous, count);
+  }
+  const lfo2 = page.locator('[data-rack-id="lfo2"]');
+  await lfo2.locator('input[type="checkbox"]').check();
+  await lfo2.getByLabel("Rate", { exact: true }).fill("500");
+  await lfo2.getByLabel("Depth", { exact: true }).fill("1000");
+  await page.locator('[data-port="lfo2.cv"]').click();
+  await page.locator('[data-port="mixer.ch6.gain"]').click();
+  const gain = page.getByLabel("Channel 6 gain", { exact: true });
+  assert.equal(await gain.isDisabled(), true);
+  await page.locator(".transport").getByRole("button", { name: /Play/ }).click();
+  await page.getByText("PLAYING", { exact: true }).waitFor();
+  const cvSamples = [];
+  for (let i = 0; i < 10; i++) {
+    await page.waitForTimeout(120);
+    cvSamples.push(Number(await gain.inputValue()));
+  }
+  assert.ok(Math.max(...cvSamples) - Math.min(...cvSamples) > 100, `Packaged CV: ${cvSamples}`);
+  await page.locator(".transport").getByRole("button", { name: /Stop/ }).click();
+  const cable = page.locator('.patch-cable-hit[data-from="lfo2.cv"][data-to="mixer.ch6.gain"]');
+  await cable.focus();
+  await page.keyboard.press("Enter");
+  await cable.waitFor({ state: "detached" });
+  assert.equal(await gain.isDisabled(), false);
   await page.getByRole("button", { name: /Library/ }).click();
   await page.getByLabel("Search spectra").fill("aceton");
   await page.getByRole("button", { name: /Acetone.*C3H6O/i }).click();
