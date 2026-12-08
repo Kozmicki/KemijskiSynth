@@ -102,6 +102,16 @@ try {
     }, zoom);
   }
   await page.getByRole("button", { name: "Zoom out modules" }).click();
+  const dividerGaps = await page.locator(".rack-jacks, .mixer-strip-jacks").evaluateAll(jacks =>
+    jacks.map(jack => {
+      const previous = jack.previousElementSibling;
+      const lineOffset = parseFloat(getComputedStyle(jack, "::before").top);
+      const scale = jack.getBoundingClientRect().width / jack.offsetWidth;
+      return previous ? (jack.getBoundingClientRect().top + lineOffset * scale -
+        previous.getBoundingClientRect().bottom) / scale : null;
+    }).filter(gap => gap !== null));
+  assert.ok(dividerGaps.length > 30 && dividerGaps.every(gap => gap >= 9),
+    `Expected space above module dividers: ${JSON.stringify(dividerGaps)}`);
   await clearModulation();
   await page.getByLabel("Drum pattern").selectOption("four-floor");
   assert.equal(await page.getByLabel("Kick step 1", { exact: true }).getAttribute("aria-pressed"), "true");
