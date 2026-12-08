@@ -835,6 +835,24 @@ try {
       `Modules should be grouped side by side at ${width}px: ${JSON.stringify(group)}`);
       assert.ok(group.every(rect => rect.width < 400), `Compact modules at ${width}px: ${JSON.stringify(group)}`);
     }
+    const tempoAndAcid = await page.evaluate(() => {
+      const tempo = document.querySelector(".patch-module-tempo").getBoundingClientRect();
+      const acid = document.querySelector(".patch-module-acid").getBoundingClientRect();
+      const knobs = [...document.querySelectorAll(".patch-module-acid .knob-control")]
+        .map(knob => {
+          const rect = knob.getBoundingClientRect();
+          return { top: rect.top, left: rect.left, right: rect.right };
+        });
+      return { tempo: { top: tempo.top, right: tempo.right, bottom: tempo.bottom },
+        acid: { top: acid.top, left: acid.left, right: acid.right, bottom: acid.bottom }, knobs };
+    });
+    assert.ok(Math.abs(tempoAndAcid.tempo.top - tempoAndAcid.acid.top) < 1 &&
+      Math.abs(tempoAndAcid.tempo.bottom - tempoAndAcid.acid.bottom) < 1 &&
+      tempoAndAcid.tempo.right <= tempoAndAcid.acid.left, `Tempo and acid layout at ${width}px`);
+    assert.equal(tempoAndAcid.knobs.length, 4);
+    assert.ok(tempoAndAcid.knobs.every(knob => Math.abs(knob.top - tempoAndAcid.knobs[0].top) < 1 &&
+      knob.left >= tempoAndAcid.acid.left && knob.right <= tempoAndAcid.acid.right),
+    `Acid knobs should fit on one row at ${width}px`);
     const unevenRows = await page.evaluate(() => {
       const grids = document.querySelectorAll(".patch-mix-engine .layer-grid, .patch-rack-controls, " +
         ".patch-rack-controls .synth-envelope-stack, .patch-rack-controls .module-control-grid, .patch-rack-controls .fx-grid");
@@ -866,10 +884,11 @@ try {
     const sequencer = document.querySelector(".sequencer-grid").closest("section");
     const drums = document.querySelector(".patch-module-drums");
     const mixer = document.querySelector(".patch-module-mixer");
-    return filter.nextElementSibling === tempo && tempo.nextElementSibling === mixer &&
+    const acid = document.querySelector(".patch-module-acid");
+    return filter.nextElementSibling === tempo && tempo.nextElementSibling === acid &&
+      acid.nextElementSibling === mixer &&
       mixer.nextElementSibling === sequencer &&
-      sequencer.nextElementSibling === drums &&
-      filter.lastElementChild.classList.contains("acid-controls");
+      sequencer.nextElementSibling === drums;
   }));
   for (const [layer, label] of [["Atomic layer", "MOLECULE Atoms out output"],
     ["IR peaks", "MOLECULE IR peaks out output"],

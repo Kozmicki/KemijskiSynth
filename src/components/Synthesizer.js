@@ -83,6 +83,34 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
     <Knob label="Melody and effects tempo" value={audio.bpm} defaultValue={initialAudioSettings.bpm}
       min={0} max={300} step={1} unit=" BPM" digits={0} onChange={v => set("bpm", v)} />
   </div>;
+  const acidControls = renderJack => <div className={`acid-controls${renderJack ? " patch-module patch-module-acid" : ""}`}>
+    <div className="card-heading"><label className="toggle-title"><input type="checkbox" checked={audio.acid.enabled}
+      onChange={e => setAcid("enabled", e.target.checked)} /> Acid filter envelope</label>
+      <button onClick={() => onAudio({ ...audio, mode: "melody", waveform: "sawtooth",
+        attack: 0.01, decay: 0.15, sustain: 0.35, release: 0.08,
+        layers: Object.fromEntries(Object.entries(audio.layers).map(([name, layer]) =>
+          [name, { ...layer, enabled: name === acidSource ? true : layer.enabled, solo: name === acidSource }])),
+        filter: { enabled: true, type: "lowpass", cutoff: 600, q: 12, slope: -24 },
+        acid: { enabled: true, amount: 0.55, decay: 0.18, accent: 0.45, slide: 0.06 },
+        fx: { ...audio.fx, distortion: { enabled: true, amount: 0.35, mix: 0.25 } } })}>Acid preset</button></div>
+    <div className="acid-knobs">
+      <div className="knob-grid">
+        <Knob label="Envelope amount" value={audio.acid.amount} defaultValue={initialAudioSettings.acid.amount} min={0} max={1} step={0.01}
+          format={v => `${Math.round(v * 100)}%`} onChange={v => setAcid("amount", v)} />
+        <Knob label="Filter decay" value={audio.acid.decay} defaultValue={initialAudioSettings.acid.decay} min={0.03} max={2} step={0.01}
+          logarithmic unit=" s" onChange={v => setAcid("decay", v)} />
+      </div>
+      <div className="knob-grid">
+        <Knob label="Accent" value={audio.acid.accent} defaultValue={initialAudioSettings.acid.accent}
+          min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
+          onChange={v => setAcid("accent", v)} />
+        <Knob label="Slide" value={audio.acid.slide} defaultValue={initialAudioSettings.acid.slide}
+          min={0} max={0.3} step={0.01} unit=" s" onChange={v => setAcid("slide", v)} />
+      </div>
+    </div>
+    <p className="hint">Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.</p>
+    {jacks(renderJack, ["acid.amount", "acid.decay", "acid.accent", "acid.slide"])}
+  </div>;
   const controls = renderJack => <>
     {audio.mode !== "modular" && <MixEngine audio={audio} onAudio={onAudio} spectrum={spectrum} counts={counts} />}
     <div className="synth-voice-grid">
@@ -412,38 +440,14 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
       </div>
       <p className="hint">0 BPM stops melody steps; increase BPM to resume.</p>
       <p className="hint">Changes apply live and are included in WAV export. Gate is rhythmic volume modulation.</p>
-      <div className="acid-controls">
-        <div className="card-heading"><label className="toggle-title"><input type="checkbox" checked={audio.acid.enabled}
-          onChange={e => setAcid("enabled", e.target.checked)} /> Acid filter envelope</label>
-          <button onClick={() => onAudio({ ...audio, mode: "melody", waveform: "sawtooth",
-            attack: 0.01, decay: 0.15, sustain: 0.35, release: 0.08,
-            layers: Object.fromEntries(Object.entries(audio.layers).map(([name, layer]) =>
-              [name, { ...layer, enabled: name === acidSource ? true : layer.enabled, solo: name === acidSource }])),
-            filter: { enabled: true, type: "lowpass", cutoff: 600, q: 12, slope: -24 },
-            acid: { enabled: true, amount: 0.55, decay: 0.18, accent: 0.45, slide: 0.06 },
-            fx: { ...audio.fx, distortion: { enabled: true, amount: 0.35, mix: 0.25 } } })}>Acid preset</button></div>
-        <div className="knob-grid">
-          <Knob label="Envelope amount" value={audio.acid.amount} defaultValue={initialAudioSettings.acid.amount} min={0} max={1} step={0.01}
-            format={v => `${Math.round(v * 100)}%`} onChange={v => setAcid("amount", v)} />
-          <Knob label="Filter decay" value={audio.acid.decay} defaultValue={initialAudioSettings.acid.decay} min={0.03} max={2} step={0.01}
-            logarithmic unit=" s" onChange={v => setAcid("decay", v)} />
-        </div>
-        <div className="knob-grid">
-          <Knob label="Accent" value={audio.acid.accent} defaultValue={initialAudioSettings.acid.accent}
-            min={0} max={1} step={0.01} format={v => `${Math.round(v * 100)}%`}
-            onChange={v => setAcid("accent", v)} />
-          <Knob label="Slide" value={audio.acid.slide} defaultValue={initialAudioSettings.acid.slide}
-            min={0} max={0.3} step={0.01} unit=" s" onChange={v => setAcid("slide", v)} />
-        </div>
-        <p className="hint">Envelope, accent and slide trigger with each melody note; enable the filter. The acid preset sets a resonant low-pass, sawtooth and distortion.</p>
-        {jacks(renderJack, ["acid.amount", "acid.decay", "acid.accent", "acid.slide"])}
-      </div>
+      {!renderJack && acidControls(null)}
     </section>
     <section className={`card${renderJack ? " patch-module patch-module-tempo" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">MASTER CLOCK</p><h2>Tempo</h2></div></div>
       {tempo}
       {jacks(renderJack, ["tempo.bpm"])}
     </section>
+    {renderJack && acidControls(renderJack)}
     {renderJack && <Mixer audio={audio} onAudio={onAudio} renderJack={renderJack} getLevels={getMixerLevels} />}
     {(audio.mode === "sequencer" || audio.mode === "modular") && <section className={`card${renderJack ? " patch-module patch-module-seq" : ""}`}>
       <div className="card-heading"><div><p className="eyebrow">MONOPHONIC STEP SEQUENCER</p><h2>32 steps</h2></div>

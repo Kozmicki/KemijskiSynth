@@ -37,7 +37,7 @@ The rack also has VCO 2, LFO 2 and 3, and VCF 2 and 3. VCO 2 can be patched to t
 
 The 16-step drum sequencer has kick, snare, closed hi-hat and open hi-hat tracks. Each has a volume control, CV input, audio output and gate output; the combined drum output remains available. Drum volumes default to 100%, and tempo defaults to 150 BPM. Patch audio to OUTPUT or the mixer to hear drums independently of the bass sequencer, or use a drum gate to trigger ADSR. Drum steps and levels are stored in projects.
 
-The 8-channel mixer sits between tempo and the sequencers. Every channel has an audio input, gain, level fader, pan, CV inputs and a live level meter. The master has gain, level, pan, CV inputs and a meter. Connect its output to the rest of the rack or directly to OUTPUT. Older projects with the original mixer input continue to work. Earlier 16-channel projects migrate if channels 9–16 are unused; projects using those channels are explicitly rejected to avoid losing saved routing.
+Tempo and the acid filter share a row above the 8-channel mixer and sequencers. Every mixer channel has an audio input, gain, level fader, pan, CV inputs and a live level meter. The master has gain, level, pan, CV inputs and a meter. Connect its output to the rest of the rack or directly to OUTPUT. Older projects with the original mixer input continue to work. Earlier 16-channel projects migrate if channels 9–16 are unused; projects using those channels are explicitly rejected to avoid losing saved routing.
 
 The modular rack includes three single-channel VCAs and a four-channel VCA mixer. The two added VCAs have audio in/out, level and CV inputs. The VCA mixer has four independent audio inputs, level/CV controls and a summed output.
 
