@@ -3,6 +3,7 @@ import { initialAudioSettings } from "../audio/audioEngine.js";
 import Knob from "./Knob.js";
 import { useCvControl } from "./CvControls.js";
 
+// Transport prikazuje reprodukciju, master/EQ kontrole i povratnu analizu izlaznog spektra.
 export default function AudioControls({ state, busy, audio, onToggle, onAudio, onExport, getSpectrum }) {
   const master = useCvControl("output.level", audio.master);
   const canvas = useRef(null);
@@ -10,6 +11,7 @@ export default function AudioControls({ state, busy, audio, onToggle, onAudio, o
   spectrum.current = getSpectrum;
   useEffect(() => {
     let frame;
+    // Svaki kadar čita najnoviji getter spektra, bez uvrtanja audio podatka u React stanje.
     const draw = () => {
       const context = canvas.current?.getContext("2d");
       if (!context) return;

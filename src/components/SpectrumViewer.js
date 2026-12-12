@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+// Grafikon mapira IR točke u SVG i lokalno kontrolira zumiranje i pomicanje prikaza.
 export default function SpectrumViewer({ spectrum, onLibrary }) {
   const [range, setRange] = useState(null);
   const drag = useRef(null);

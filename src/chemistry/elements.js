@@ -11,6 +11,7 @@ export function atomicFrequency(atomicNumber) {
 
 export const elements = data.map(item => {
   const midi = 60 + item.atomicNumber - 1;
+  // Atomski broj preslikava se u kontinuirani kromatski niz koji započinje na C4.
   return {
     number: item.atomicNumber,
     symbol: item.symbol,

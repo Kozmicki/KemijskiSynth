@@ -6,6 +6,7 @@ import path from "node:path";
 import { _electron } from "playwright-core";
 import electron from "electron";
 
+// Integracijski test pokreće stvarnu Electron aplikaciju i provjerava korisničke, patchbay i WAV tokove.
 const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-test-"));
 const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
   "--port", "5173", "--strictPort", ...(process.env.VITE_FORCE ? ["--force"] : [])],

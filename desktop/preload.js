@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Tanka prekmostnica izlaže samo dozvoljene IPC pozive izoliranom React rendereru.
 contextBridge.exposeInMainWorld("kemijski", {
   listSpectra: () => ipcRenderer.invoke("spectra:list"),
   analyzeSpectrum: id => ipcRenderer.invoke("spectra:analyze", id),

@@ -9,6 +9,7 @@ import { validatePatchPattern } from "../src/audio/patchbay.js";
 import { validateDrumPattern } from "../src/audio/drumPatterns.js";
 import { navigationItems } from "../src/navigation.js";
 
+// Glavni proces je jedina granica prema datotečnom sustavu i Pythonu; renderer pristupa njima samo preko IPC API-ja.
 const execFileAsync = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(here, "..");

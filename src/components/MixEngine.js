@@ -7,6 +7,7 @@ const layerTitles = {
   background: ["IR background", "36 BANDS"],
 };
 
+// Mix Engine upravlja atomskim, IR-vrhovima i pozadinskim slojem u obje vrste prikaza.
 export default function MixEngine({ audio, onAudio, spectrum, counts, renderJack, moduleProps, renderHandle }) {
   const setLayer = (name, key, value) => onAudio({ ...audio,
     layers: { ...audio.layers, [name]: { ...audio.layers[name], [key]: value } } });

@@ -1,5 +1,6 @@
 const tracks = ["kick", "snare", "closedHat", "openHat"];
 const emptyAccents = () => Array(16).fill(false);
+// Uobičajene pozicije bubnjeva (1–16) pretvaraju se u polje 16 booleans stupaca.
 const pattern = steps => Object.fromEntries(tracks.map(name =>
   [name, Array.from({ length: 16 }, (_, index) => (steps[name] || []).includes(index + 1))]));
 
@@ -27,6 +28,7 @@ export function validateDrumPattern(value) {
   }
   return { format: value.format, version: 2,
     drums: Object.fromEntries(tracks.map(name => [name, [...value.drums[name]]])),
+    // Verzija 1 nema zasebne accent korake pa se migrira na zadanu accent glasnoću 1.5.
     accents: value.version === 1 ? emptyAccents() : [...value.accents],
     accentVolume: value.version === 1 ? 1.5 : value.accentVolume };
 }

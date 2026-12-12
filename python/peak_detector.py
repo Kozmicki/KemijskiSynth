@@ -13,6 +13,7 @@ import kemijski_synth as synth
 def analyze_points(
     points: list[tuple[float, float]], *, discrete: bool = False, fractional: bool = False
 ) -> tuple[list[dict[str, float]], list[dict[str, float]]]:
+    # Na peak-tablicama jačina dolazi iz izravnih mjernih vrijednosti; za XYDATA se koriste lokalni vrhovi.
     if not points:
         return [], []
     low = min(y for _, y in points)

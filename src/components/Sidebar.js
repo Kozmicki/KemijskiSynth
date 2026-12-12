@@ -1,5 +1,6 @@
 import { navigationItems } from "../navigation.js";
 
+// Bočna traka pretvara zajednički popis ruta u navigaciju i ističe trenutačnu stranicu.
 export default function Sidebar({ page, onSelect }) {
   return <aside className="sidebar">
     <div className="brand"><div className="brand-mark">C<span>·</span>M</div>

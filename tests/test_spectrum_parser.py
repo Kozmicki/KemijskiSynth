@@ -13,6 +13,7 @@ from spectrum_parser import parse_jcamp
 import download_spectra
 
 
+# Testovi pokrivaju pretvorbu osi, normalizaciju signala i dosljednost s uključenim NIST primjerima.
 class SpectrumTests(unittest.TestCase):
     def parse(self, content):
         with tempfile.TemporaryDirectory() as temporary:

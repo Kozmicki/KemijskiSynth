@@ -1,5 +1,6 @@
 import { actinides, elementsBySymbol, lanthanides, periods } from "../chemistry/elements.js";
 
+// Periodni sustav mapira elemente u mrežu i ističe odabir i trenutačno zvučnu notu.
 export default function PeriodicTable({ counts, selected, currentNote, onElement }) {
   function cell(symbol, key) {
     if (!symbol) return <span key={key} className="element-empty" />;

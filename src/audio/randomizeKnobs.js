@@ -1,5 +1,6 @@
 function randomValue(min, max, step, logarithmic, random) {
   const position = Math.max(0, Math.min(1, random()));
+  // Logaritamske kontrole ravnomjerno raspoređuju omjere, a zatim se sve vrijednosti kvantiziraju na korak.
   const raw = logarithmic ? min * (max / min) ** position : min + (max - min) * position;
   const precision = `${step}`.split(".")[1]?.length || 0;
   return Number((min + Math.round((raw - min) / step) * step).toFixed(precision));

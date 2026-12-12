@@ -5,8 +5,10 @@ const CvContext = createContext({ connected: new Set(), values: {} });
 const cvInputs = new Set(patchPorts.filter(port => port.type === "cv" && port.direction === "input")
   .map(port => port.id));
 
+// CV kontekst šalje konekcije i telemetriju kontrolama bez mijenjanja njihovog izvornog React statea.
 export function CvControls({ audio, getValues, children }) {
   const [values, setValues] = useState({});
+  // Samo ulazni CV priključci postojećih modularnih kabela zaključavaju kontrolu i pokreću mjerenje.
   const connected = useMemo(() => new Set(audio.mode === "modular"
     ? audio.patchbay.cables.map(cable => cable.to).filter(id => cvInputs.has(id)) : []),
   [audio.mode, audio.patchbay.cables]);

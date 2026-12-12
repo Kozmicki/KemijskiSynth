@@ -103,6 +103,7 @@ function hasMoleculeSource(settings) {
 
 function vcoPitchRatio(settings) {
   const { octave, semitone, fine } = settings.synth.vco;
+  // Oktava, poluton i cent dijele se u jedinstven 1V/oct množitelj visine.
   return 2 ** (octave + semitone / 12 + fine / 1200);
 }
 
@@ -230,6 +231,7 @@ function createGraph(plan, settings, startTime, stopTime = null, sequence = null
     const pan = keep(new Tone.Panner(settings.layers[name].pan));
     const gain = keep(new Tone.Gain(layerGain(settings, name)));
     envelope.chain(pan, gain, input);
+    // Snaga glasova normalizira se zbrojem jakosti sloja kako skup ne bi prekoračio izlaz.
     const total = voices.reduce((sum, voice) => sum + voice.strength, 0) || 1;
     for (const voice of voices) {
       const oscillator = keep(new Tone.OmniOscillator({ frequency: voice.frequency, type: settings.waveform }));
@@ -895,6 +897,7 @@ function createModularGraph(plan, settings, startTime, stopTime, sequence, onNot
     waveform === "triangle" ? 2 / Math.PI * Math.asin(Math.sin(phase * 2 * Math.PI)) :
     waveform === "square" ? (phase === 0 ? 0 : phase < 0.5 ? 1 : -1) :
     phase < 0.5 ? 2 * phase : 2 * phase - 2;
+  // LFO/ADSR izvori uzorkuju se u malim vremenskim koracima radi stabilnog zbrajanja CV signala.
   const sampleSources = (time, current) => {
     const configFor = id => id === "lfo" ? current.synth.lfo : current.modules[id];
     const valuesAt = at => Object.fromEntries([

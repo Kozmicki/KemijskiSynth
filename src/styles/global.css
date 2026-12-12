@@ -1,3 +1,4 @@
+/* Globalni sloj definira osnovni izgled, mrežne rasporede i odgovarajuća sažimanja zaslona. */
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 850px; background: radial-gradient(ellipse at 70% -15%, #162b3b 0, transparent 42%), #080e18; }
 button, input, select { font: inherit; }
@@ -12,6 +13,7 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 23px; letter-spacing: -.025em; }
 h2 { font-size: 19px; letter-spacing: -.02em; }
 h3 { font-size: 15px; }
+/* Glavna mreža drži bočnu traku preko radnog i transportnog reda, pa se jedino sadržaj skrolira. */
 .app-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 82px; height: 100vh; }
 .sidebar { grid-column: 1; grid-row: 1 / 3; background: linear-gradient(180deg, #0d1724, #0b121d); border-right: 1px solid #233448; display: flex; flex-direction: column; padding: 26px 15px 20px; }
 .brand { display: flex; gap: 11px; align-items: center; padding: 0 5px 35px; }
@@ -295,6 +297,7 @@ nav { display: grid; gap: 5px; }
 .transport { overflow-x: auto; }
 .active-button { border-color: var(--danger); color: #ffc0c5; background: #38212d; }
 .export-button { white-space: nowrap; }
+/* Na srednjim širinama paneli se raspoređuju u manje stupaca, bez promjene sadržaja. */
 @media (max-width: 1180px) {
   .sidebar { width: 198px; }
   .app-shell { grid-template-columns: 198px minmax(0, 1fr); }
@@ -311,6 +314,7 @@ nav { display: grid; gap: 5px; }
   .content { padding: 20px 20px 32px; }
   .topbar { padding-right: 20px; padding-left: 20px; }
 }
+/* Ispod ove širine bočna traka postaje traka ikona i sekundarni tekst transporta nestaje. */
 @media (max-width: 940px) {
   .app-shell { grid-template-columns: 70px minmax(0, 1fr); }
   .sidebar { width: 70px; padding: 20px 8px; align-items: center; }

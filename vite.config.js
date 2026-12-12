@@ -1,6 +1,7 @@
 import { defineConfig, transformWithOxc } from "vite";
 import react from "@vitejs/plugin-react";
 
+// Vite ima poseban pretvorbeni korak jer React JSX ostaje u .js izvorima izvan prepoznatih komponenti.
 export default defineConfig({
   base: "./",
   optimizeDeps: {

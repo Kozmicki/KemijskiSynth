@@ -250,6 +250,7 @@ def process_molecule(
     molecule: tuple[str, str, str, str],
     previous: dict[str, dict[str, Any]],
 ) -> tuple[dict[str, Any], bool, bool]:
+    # Validan postojeći spektar preskače mrežno dohvaćanje; nevaljan se preuzima i zamjenjuje.
     name, formula, query, file_name = molecule
     output_path = SPECTRA_DIR / file_name
     record_url = compound_page_url(query)
@@ -493,6 +494,7 @@ def write_readme(entries: list[dict[str, Any]]) -> None:
 
 
 def main() -> None:
+    # Svaki rezultat se najprije skuplja u manifest, pa se iz njega generira NIST README sažetak.
     SPECTRA_DIR.mkdir(parents=True, exist_ok=True)
     previous = load_previous_manifest()
     entries: list[dict[str, Any]] = []

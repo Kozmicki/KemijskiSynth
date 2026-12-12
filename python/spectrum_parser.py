@@ -22,6 +22,7 @@ def _numbers(line: str) -> list[float]:
 
 
 def parse_jcamp(path: Path) -> dict[str, object]:
+    # Parser prihvaća samo nekomprimirane blokove; svako pretvaranje osi ostaje eksplicitno i provjerljivo.
     headers: dict[str, str] = {}
     lines: list[str] = []
     section = ""

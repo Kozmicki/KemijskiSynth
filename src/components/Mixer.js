@@ -18,11 +18,13 @@ function MixerLevel({ index, level }) {
   return <output>{Math.round(Math.max(0, Math.min(1, control.value)) * 100)}%</output>;
 }
 
+// Mixer upravlja kanalima i povremeno čita razine za DOM metar bez povratnog audio stanja.
 export default function Mixer({ audio, onAudio, renderJack, getLevels, moduleProps, renderHandle }) {
   const meters = useRef([]);
   useEffect(() => {
     let frame;
     let last = 0;
+    // Mjerenje metra osvježava se izravno u DOM-u svakih 100 ms, a ne kao React stanje.
     const update = time => {
       if (time - last >= 100) {
         const levels = getLevels();

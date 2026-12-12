@@ -1,5 +1,6 @@
 import { useCvControl } from "./CvControls.js";
 
+// Knob prevodi normalizirani položaj u ograničenu vrijednost i primjenjuje CV nadzor.
 export default function Knob({ label, value, cv, min, max, step = 0.01, unit = "", digits = 2,
   defaultValue = value, logarithmic = false, format, compact = false, onChange }) {
   const control = useCvControl(cv, value);
@@ -11,6 +12,7 @@ export default function Knob({ label, value, cv, min, max, step = 0.01, unit = "
   const fromPosition = position => logarithmic
     ? min * (max / min) ** position
     : min + (max - min) * position;
+  // HTML range koristi normalizirani položaj; ovdje se pretvara u linearnu ili logaritamsku vrijednost.
   const position = Math.max(0, Math.min(1, toPosition(boundedValue)));
   const keyboardTarget = boundedValue + step <= max ? boundedValue + step : boundedValue - step;
   const inputStep = Math.max(1, Math.round(Math.abs(toPosition(keyboardTarget) - position) * 1000));

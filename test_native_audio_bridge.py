@@ -7,6 +7,7 @@ import wave
 import native_audio_bridge as bridge
 
 
+# Testovi provjeravaju cache metapodatke i da je obrada vrlo visokih atomskih frekvencija još čujna.
 class NativeCacheTests(unittest.TestCase):
     def test_atom_layers_are_cached_repaired_and_forced(self):
         request = {"kind": "elements", "symbols": ["H", "O"]}

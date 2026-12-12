@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 
+// Samostalni Swift test miješa stvarne AVAudio nodove u offline način radi provjere stupnjeva, FX-a i gatea.
 func check(_ condition: @autoclosure () -> Bool, _ message: String) throws {
     if !condition() {
         throw NSError(domain: "NativeSynthTest", code: 1, userInfo: [

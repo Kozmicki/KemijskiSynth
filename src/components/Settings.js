@@ -1,3 +1,4 @@
+// Postavke obrađuju trajne preference i radnje nad audio/Python konfiguracijom putem callbackova.
 export default function Settings({ pythonPath, onChoosePython, onResetPython, audio, onAudio, preferences, onPreferences }) {
   return <section className="card settings-card">
     <p className="eyebrow">ENVIRONMENT</p><h2>Application settings</h2>

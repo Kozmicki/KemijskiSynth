@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
 
+// Smoke test pokreće već spremljeni macOS paket i provjerava da su izvorne NIST i WAV funkcije prisutne.
 if (process.platform !== "darwin") throw new Error("Ovaj test očekuje macOS build.");
 const temporary = await mkdtemp(path.join(os.tmpdir(), "kemijski-synth-package-"));
 let app;

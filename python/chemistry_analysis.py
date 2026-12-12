@@ -12,6 +12,7 @@ from peak_detector import analyze_points
 from spectrum_parser import parse_jcamp
 
 
+# Ovo sučelje ispisuje rezultate kao JSON, a pogreške šalje zasebno kako bi ih Electron mogao razlikovati.
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("spectrum", type=Path)

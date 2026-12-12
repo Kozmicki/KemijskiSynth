@@ -1,3 +1,4 @@
+// Editor centralizira ime i formulu te atomsku promjenu uz greške izračunate u roditelju.
 export default function MoleculeEditor({ formula, moleculeName, counts, formulaError, onFormula, onName, onChangeCount, onOpenElements }) {
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   return <section className="card molecule-editor">

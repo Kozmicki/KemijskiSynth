@@ -10,6 +10,7 @@ function makeSequencerPattern(id, name, notes, accents, slides, enabled = null, 
   const enabledSteps = enabled && new Set(enabled);
   return {
     id, name, length,
+    // Obrazac se razmota na 32 koraka; enabled i note nasljeđuju ponavljani izvorni slijed.
     steps: Array.from({ length: 32 }, (_, index) => {
       const step = index % notes.length;
       return {
@@ -76,6 +77,7 @@ function musicalPitch(frequency) {
   let midi = Math.round(69 + 12 * Math.log2(frequency / 440));
   while (midi < 48) midi += 12;
   while (midi > 72) midi -= 12;
+  // Najbliži je MIDI ton ograničen na dvije oktave i definiranu ljestvicu.
   const candidates = Array.from({ length: 25 }, (_, index) => 48 + index)
     .filter(note => scale.includes(note % 12));
   const note = candidates.reduce((best, candidate) =>

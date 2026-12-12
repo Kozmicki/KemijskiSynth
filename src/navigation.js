@@ -1,3 +1,4 @@
+// Zajednički popis povezuje stranice, ikone i naslove izbornika.
 export const navigationItems = [
   ["studio", "◈", "Studio"],
   ["elements", "▦", "Periodic table"],

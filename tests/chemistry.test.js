@@ -10,6 +10,7 @@ import { melodyDuration, melodySequence, sequencerPatterns, sequencerSequence } 
 import { drumPatterns, validateDrumPattern } from "../src/audio/drumPatterns.js";
 import { defaultPatchCables, hasModularAudioPath, hasPatchCable, initialPatchCables, patchPresets, randomPatchCables, validatePatchCables, validatePatchPattern } from "../src/audio/patchbay.js";
 
+// Testovi pokrivaju kemijske formule, projekte, audio-slojeve, bubnjeve, sekvencer i veze modularne police.
 test("drum patterns preserve accents and migrate version 1", () => {
   const saved = { format: "chem-music-studio-drums", version: 1, drums: drumPatterns[1].drums };
   const upgraded = validateDrumPattern(saved);

@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 import SwiftUI
 
+// Model dekodira molekule iz kataloga; naziv datoteke služi kao stabilni SwiftUI identifikator.
 struct Molecule: Decodable, Identifiable {
     let name: String
     let formula: String
@@ -56,6 +57,7 @@ private enum BridgeError: LocalizedError {
     }
 }
 
+// Objavljene promjene modela osvježavaju SwiftUI, dok isti objekt upravlja audio-engineom i nativnim bridgeom.
 final class SynthModel: ObservableObject {
     @Published private(set) var molecules: [Molecule] = []
     @Published var selectedMoleculeID = ""

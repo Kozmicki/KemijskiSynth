@@ -1,3 +1,4 @@
+// Zaglavlje prikazuje naslov stranice, obavijest i globalne radnje nad projektom.
 export default function Header({ title, status, error, fullscreen, onNew, onOpen, onSave, onToggleFullscreen }) {
   return <header className="topbar">
     <div><div className="eyebrow">CHEM MUSIC STUDIO / LIVE</div><h1>{title}</h1></div>

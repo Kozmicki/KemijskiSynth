@@ -21,6 +21,7 @@ const titles = Object.fromEntries(navigationItems.map(([id, , title]) => [id, ti
 const api = window.kemijski;
 const defaultPatchSource = "both";
 
+// Modul orkestrira stanje projekta i prijelaze između React sučelja i Web Audio enginea.
 export default function App() {
   const [page, setPage] = useState("studio");
   const [formula, setFormula] = useState("H2O");
@@ -55,6 +56,7 @@ export default function App() {
   const spectrumToken = useRef(0);
   const shortcuts = useRef({});
   const parsed = useMemo(() => {
+    // Parsiranje se memoizira po formuli; molekule ostaju odvojene za melodiju, a brojevi atoma zbrajaju se za slojeve.
     try {
       const molecules = formula.trim() ? parseMoleculeFormulas(formula) : [];
       const counts = molecules.reduce((combined, molecule) => {
@@ -101,6 +103,7 @@ export default function App() {
   }
 
   function changeAudio(next) {
+    // Strukturne promjene koje utječu na Web Audio graf najprije prekidaju playback radi sinkronizacije.
     const patchChanged = JSON.stringify(next.patchbay.cables) !== JSON.stringify(audio.patchbay.cables);
     const patchSourceChanged = next.patchbay.source !== audio.patchbay.source;
     if (next.mode !== audio.mode || next.synth.lfo.target !== audio.synth.lfo.target ||
@@ -169,6 +172,7 @@ export default function App() {
   }, [audio]);
 
   async function loadSpectrum(id, updateFormula = true) {
+    // Token sprječava da odgovor starog zahtjeva zamijeni korisnikov noviji odabir.
     const token = ++spectrumToken.current;
     stopAll();
     setSpectrumId(id);

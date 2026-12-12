@@ -13,6 +13,7 @@ function sequencerNoteName(note) {
   return `${sequencerNotes[midi % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
+// Synthesizer sastavlja načine reprodukcije i mapira zajedničko audio stanje u module i sekvencere.
 export default function Synthesizer({ audio, onAudio, spectrum, counts, currentNote, getMixerLevels,
   currentDrumStep, drumsPlaying, onToggleDrums, bassPlaying, onToggleBass, busy }) {
   const [selectedStep, setSelectedStep] = useState(0);
@@ -68,6 +69,7 @@ export default function Synthesizer({ audio, onAudio, spectrum, counts, currentN
   }
   const setFx = (name, key, value) => onAudio({ ...audio,
     fx: { ...audio.fx, [name]: { ...audio.fx[name], [key]: value } } });
+  // Acid preset odabire IR vrhove kad postoje, inače atomske glasove, bez mijenjanja općeg načina rada.
   const acidSource = spectrum?.peaks?.length ? "peaks" : "atoms";
   const activeStep = audio.sequencer.steps[selectedStep];
   const selectedPattern = sequencerPatterns.find(pattern =>

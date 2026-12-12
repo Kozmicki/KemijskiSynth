@@ -16,6 +16,7 @@ from download_spectra import SPECTRA_DIR, validate_jcamp
 from sonification import BASE_BPM
 
 
+# Lokalno sučelje koristi zajedničku Python jezgru za generiranje WAV-a iz atoma ili IR spektra.
 ROOT = Path(__file__).resolve().parent
 AUDIO_DIR = ROOT / "generated_audio"
 
@@ -714,6 +715,7 @@ def generate_wav(
     request: dict[str, object],
     output_dir: Path = AUDIO_DIR,
 ) -> tuple[Path, str, dict[str, object]]:
+    # Rezultat sadržava putanju, način i IR događaje; HTTP zaglavlja ih prenose u preglednik za vizualizaciju.
     output_dir.mkdir(parents=True, exist_ok=True)
     kind = request.get("kind")
     if kind == "elements":

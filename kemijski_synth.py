@@ -18,6 +18,7 @@ from pathlib import Path
 # Izravno čita JCAMP-DX (.jdx) i CSV datoteke.
 # ============================================================
 
+# Atom, spektralni vrh i pozadinski spektar razdvojeni su slojevi istog stereo WAV signala.
 SAMPLE_RATE = 44100
 DURATION = 8.0
 OCTAVE_DIVISOR = 2 ** 37
@@ -87,6 +88,7 @@ def element_frequency(symbol):
 def read_jcamp(path):
     """Čita jednostavni JCAMP-DX XYDATA format."""
 
+    # JCAMP vrijednosti pretvaraju se u zajednički raspored cm⁻¹ i normaliziranu intenzitetnu os.
     header = {}
     data_lines = []
     reading_data = False

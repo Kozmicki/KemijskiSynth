@@ -1,3 +1,4 @@
+// Sažetak prikazuje aktivni spektar i izračunate brojeve atomskih glasova formule.
 export default function MoleculeInfo({ spectrum, counts }) {
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   return <section className="card compact-card">

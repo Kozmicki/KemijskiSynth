@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+// Biblioteka lokalno filtrira spektre i prosljeđuje odabir/uvoz roditeljskoj komponenti.
 export default function Library({ items, selectedId, onSelect, onImport, busy }) {
   const [query, setQuery] = useState("");
   const search = query.trim().toLocaleLowerCase();

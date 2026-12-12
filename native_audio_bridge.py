@@ -31,6 +31,7 @@ def file_hash(path: Path) -> str:
 
 
 def request_key(request: dict[str, object]) -> str:
+    # Ključ obuhvaća zahtjev, spektar i rendere koji ga mogu utjecati, pa nevažeći izvor ne koristi stari cache.
     dependencies = [
         ROOT / "kemijski_synth.py",
         ROOT / "kemijski_synth_ui.py",

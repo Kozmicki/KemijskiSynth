@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+// Zajednički runner uzastopno pokreće Node i Python testove pa prvi neuspjeh prekida daljnje pokretanje.
 const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 for (const [command, args] of [
   [process.execPath, ["--test", "tests/chemistry.test.js"]],

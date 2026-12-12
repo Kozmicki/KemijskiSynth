@@ -78,6 +78,7 @@ function cablePath(start, end) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
+// Patchbay povezuje priključke, mjeri njihove pozicije i trajno sprema raspored modula.
 export default function Patchbay({ audio, onAudio, spectrum, counts, renderControls }) {
   const modular = audio.mode === "modular";
   const board = useRef(null);
@@ -111,6 +112,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   }
 
   useLayoutEffect(() => {
+    // ResizeObserver ponovno mjeri priključke nakon promjene kabela, rasporeda ili CSS zooma.
     measurePorts();
     const observer = new ResizeObserver(measurePorts);
     if (board.current) {

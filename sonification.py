@@ -10,6 +10,7 @@ import wave
 import kemijski_synth as synth
 
 
+# Melodijski sloj preslikava mjereni vrh u pentatonsku notu i bilježi okvirnu dodjelu molekularnoj vezi.
 MAJOR_PENTATONIC = (0, 2, 4, 7, 9)
 BASE_BPM = 112
 

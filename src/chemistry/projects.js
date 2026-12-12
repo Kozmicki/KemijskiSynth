@@ -98,6 +98,7 @@ export function validateProject(project) {
     throw new Error("Missing audio settings.");
   }
   const migratedAudio = { ...audio };
+  // Stariji projekti nadopunjuju se zadanim dijelovima; time se očekivana struktura čuva bez mijenjanja validiranih polja.
   if (Array.isArray(migratedAudio.patchbay?.cables) &&
       migratedAudio.patchbay.cables.some(cable =>
         typeof cable?.to === "string" && /^mixer\.ch(?:9|1[0-6])\./.test(cable.to))) {

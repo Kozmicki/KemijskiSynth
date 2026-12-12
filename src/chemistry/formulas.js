@@ -6,6 +6,7 @@ export function parseFormula(input) {
   const text = input.trim();
   if (!text) throw new Error("Enter a chemical formula.");
   let position = 0;
+  // Rekurzivni parser obrađuje ugniježdene zagrade i njihove množitelje pri brojanju atoma.
   function multiplier() {
     const match = /^\d+/.exec(text.slice(position));
     if (!match) return 1;
@@ -76,6 +77,7 @@ export function formatFormula(counts) {
 export function atomVoices(counts, limit = 128) {
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   if (total > limit) throw new Error(`Playback supports at most ${limit} atomic voices.`);
+  // Svaki atom iste vrste stvara zaseban glas jednake frekvencije i punu početnu jakost.
   return Object.entries(counts).flatMap(([symbol, count]) => {
     const element = elementsBySymbol[symbol];
     if (!element || !Number.isInteger(count) || count < 0) throw new Error("Invalid molecular composition.");

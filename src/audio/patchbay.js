@@ -323,6 +323,7 @@ export function hasPatchCable(cables, from, to) {
 
 export function randomPatchCables(source, random = Math.random) {
   if (!["vco", "molecule", "both"].includes(source)) throw new Error("Invalid patch source.");
+  // Gradi modularni lanac, zatim dodaje samo mali slučajni skup dopuštenih CV veza.
   const cables = [];
   if (source !== "molecule") {
     cables.push(extraCable("vco.out", "vcaMixer.ch1.in"));
@@ -395,6 +396,7 @@ export function validatePatchCables(cables) {
       hasPatchCable(validated, "drums.gate", "seq.gate.in")) {
     throw new Error("Sequencer gate feedback loops are not allowed.");
   }
+  // DFS obilazak audio grana otkriva povratne petlje kroz module.
   const routes = new Map();
   for (const [from, to] of Object.entries(throughModules)) routes.set(from, [to]);
   for (const { from, to } of validated) {
