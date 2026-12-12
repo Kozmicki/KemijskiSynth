@@ -145,7 +145,7 @@ nav { display: grid; gap: 5px; }
 .patchbay-board { position: relative; min-width: 930px; }
 .patch-mix-engine { position: relative; z-index: 2; padding: 10px 8px; }
 .patch-mix-engine .layer-card { display: flex; flex-direction: column; }
-.patch-rack-controls { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding: 10px 8px; }
+.patch-rack-controls { --rack-column-min-width: 190px; position: relative; z-index: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--rack-column-min-width), 1fr)); gap: 10px; padding: 10px 8px; }
 .patch-rack-controls .patch-mix-engine, .patch-rack-controls .layer-grid,
 .patch-rack-controls .synth-voice-grid, .patch-rack-controls .synth-envelope-stack,
 .patch-rack-controls .synth-voice-grid > .card, .patch-rack-controls .module-control-grid,
@@ -158,9 +158,6 @@ nav { display: grid; gap: 5px; }
 .patch-module-acid .acid-knobs { display: flex; gap: 8px; }
 .patch-module-acid .acid-knobs > .knob-grid { flex: 1; min-width: 0; }
 .patch-rack-controls .module-control-panel.patch-module, .patch-rack-controls .fx-card.patch-module { padding: 10px; }
-.patch-rack-controls .patch-module-vcamixer, .patch-rack-controls .patch-module-acid { grid-column: span 2; }
-.patch-rack-controls .patch-module-mixer, .patch-rack-controls .patch-module-seq,
-.patch-rack-controls .patch-module-drums { grid-column: 1 / -1; }
 .rack-module-header { position: relative; display: flex; align-items: flex-start; gap: 6px; margin-bottom: 12px; }
 .rack-module-title { min-width: 0; overflow-wrap: anywhere; }
 .rack-module-title .eyebrow { color: var(--mint); }
@@ -179,6 +176,9 @@ nav { display: grid; gap: 5px; }
 [data-rack-drop-side="before"] { box-shadow: inset 4px 0 var(--mint); }
 [data-rack-drop-side="after"] { box-shadow: inset -4px 0 var(--mint); }
 [data-rack-moving="true"] { opacity: .65; }
+.rack-row-drop-indicator { position: absolute; z-index: 10; right: 8px; left: 8px; height: 28px;
+  display: grid; place-items: center; transform: translateY(-50%); border: 1px dashed var(--mint); border-radius: 6px;
+  background: #10251fdd; color: var(--mint); font-size: 11px; pointer-events: none; }
 .drum-row { display: grid; grid-template-columns: 85px 76px minmax(0, 1fr); align-items: center; gap: 8px; margin: 8px 0; }
 .drum-steps { display: grid; grid-template-columns: repeat(16, minmax(28px, 1fr)); gap: 4px; }
 .drum-step { min-height: 38px; padding: 6px 2px; border-radius: 6px; background: #101a28; color: #9eacc1; font-size: 11px; font-weight: 700; }

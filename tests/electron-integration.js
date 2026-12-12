@@ -332,20 +332,90 @@ try {
     layers: [...document.querySelectorAll(".patch-mix-engine .knob-input")].map(input => input.value),
   }));
   const beforeMove = await rackState();
-  await page.locator('[data-rack-id="vcf-envelope"]').scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "Move Atomic layer module" }).scrollIntoViewIfNeeded();
-  const beforePosition = await page.locator('[data-rack-id="atoms"]').boundingBox();
-  await page.getByRole("button", { name: "Move Atomic layer module" })
-    .dragTo(page.locator('[data-rack-id="vcf-envelope"]'));
-  const layoutAfterDrag = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
-  assert.deepEqual([...layoutAfterDrag].sort(), [...rackIds].sort());
-  assert.notEqual(layoutAfterDrag.indexOf("atoms"), 0);
-  assert.ok(Math.abs(layoutAfterDrag.indexOf("atoms") - layoutAfterDrag.indexOf("vcf-envelope")) === 1);
+  const readRackLayout = () => page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
+  await page.waitForFunction(() => Array.isArray(
+    JSON.parse(localStorage.getItem("chem-music-studio-rack-layout"))?.rows));
+  const layoutBeforeMove = await readRackLayout();
+  assert.deepEqual([...layoutBeforeMove.rows.flat()].sort(), [...rackIds].sort());
+  const fullRowIndex = layoutBeforeMove.rows.findIndex(row =>
+    row.some(id => ["mixer", "seq", "drums"].includes(id)));
+  const sourceRowIndex = layoutBeforeMove.rows.findIndex((_, index) =>
+    index !== fullRowIndex && index !== 0);
+  const fullRow = layoutBeforeMove.rows[fullRowIndex];
+  const fullRowTarget = fullRow[0];
+  const sourceId = layoutBeforeMove.rows[sourceRowIndex][0];
+  await page.locator(`[data-rack-id="${sourceId}"] .rack-drag-handle`)
+    .dragTo(page.locator(`[data-rack-id="${fullRowTarget}"]`));
+  const layoutAfterFullRowDrop = await readRackLayout();
+  const fullRowAfterDrop = layoutAfterFullRowDrop.rows.findIndex(row => row.includes(fullRowTarget));
+  const sourceRowAfterDrop = layoutAfterFullRowDrop.rows.findIndex(row => row.includes(sourceId));
+  assert.deepEqual(layoutAfterFullRowDrop.rows[fullRowAfterDrop], fullRow);
+  assert.deepEqual(layoutAfterFullRowDrop.rows[sourceRowAfterDrop], [sourceId]);
+  assert.equal(sourceRowAfterDrop, fullRowAfterDrop + 1);
   assert.deepEqual(await rackState(), beforeMove);
-  const movedOrder = await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order);
-  assert.equal(Number(movedOrder), layoutAfterDrag.indexOf("atoms"));
-  const afterPosition = await page.locator('[data-rack-id="atoms"]').boundingBox();
-  assert.ok(beforePosition.x !== afterPosition.x || beforePosition.y !== afterPosition.y);
+
+  const visualRows = () => page.locator("[data-rack-id]").evaluateAll(nodes => {
+    const groups = new Map();
+    for (const node of nodes) {
+      const row = Number(node.dataset.rackGridRow);
+      const bounds = node.getBoundingClientRect();
+      const current = groups.get(row) || { row, top: bounds.top, bottom: bounds.bottom, modules: [] };
+      current.top = Math.min(current.top, bounds.top);
+      current.bottom = Math.max(current.bottom, bounds.bottom);
+      current.modules.push({ id: node.dataset.rackId, left: bounds.left });
+      groups.set(row, current);
+    }
+    return [...groups.values()].map(row => ({
+      ...row, modules: row.modules.sort((left, right) => left.left - right.left),
+    })).sort((left, right) => left.row - right.row);
+  });
+  const gapSourceId = await page.locator('[data-rack-grid-row="2"]').first().getAttribute("data-rack-id");
+  const sourceHandle = page.locator(`[data-rack-id="${gapSourceId}"] .rack-drag-handle`);
+  await sourceHandle.scrollIntoViewIfNeeded();
+  const sourceGridRow = Number(await page.locator(`[data-rack-id="${gapSourceId}"]`)
+    .getAttribute("data-rack-grid-row"));
+  const rowsBeforeScroll = await visualRows();
+  const targetRowBeforeScroll = rowsBeforeScroll.find(row => row.row === sourceGridRow);
+  const gapBeforeScroll = (rowsBeforeScroll[0].bottom + targetRowBeforeScroll.top) / 2;
+  await page.locator(".workspace").evaluate((workspace, gap) => {
+    workspace.scrollTop += gap - innerHeight / 2;
+  }, gapBeforeScroll);
+  const rowsBeforeGapDrop = await visualRows();
+  const targetRow = rowsBeforeGapDrop.find(row => row.row === sourceGridRow);
+  const precedingRow = rowsBeforeGapDrop.filter(row => row.row < sourceGridRow).at(-1);
+  const gap = (precedingRow.bottom + targetRow.top) / 2;
+  const nextRowFirstId = targetRow.modules.find(module => module.id !== gapSourceId)?.id ||
+    rowsBeforeGapDrop.find(row => row.row > sourceGridRow).modules[0].id;
+  const rackBounds = await page.locator(".patch-rack-controls").boundingBox();
+  const handleBounds = await sourceHandle.boundingBox();
+  const gapSourceRowBefore = layoutAfterFullRowDrop.rows.find(row => row.includes(gapSourceId));
+  const savedBeforeGapDrop = JSON.stringify(await readRackLayout());
+  await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleBounds.y + handleBounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rackBounds.x + rackBounds.width / 2, gap, { steps: 10 });
+  await page.locator(".rack-row-drop-indicator").waitFor({ state: "visible", timeout: 1000 });
+  await page.mouse.up();
+  await page.waitForFunction(previous => JSON.stringify(
+    JSON.parse(localStorage.getItem("chem-music-studio-rack-layout"))) !== previous, savedBeforeGapDrop);
+  const layoutAfterGapDrop = await readRackLayout();
+  assert.equal(layoutAfterGapDrop.rows.length,
+    layoutAfterFullRowDrop.rows.length + Number(gapSourceRowBefore.length > 1));
+  const gapRowIndex = layoutAfterGapDrop.rows.findIndex(row => row.includes(gapSourceId));
+  const nextRowAfterGapDrop = layoutAfterGapDrop.rows.findIndex(row => row.includes(nextRowFirstId));
+  assert.deepEqual(layoutAfterGapDrop.rows[gapRowIndex], [gapSourceId]);
+  assert.equal(gapRowIndex + 1, nextRowAfterGapDrop);
+  assert.deepEqual(await rackState(), beforeMove);
+
+  const mergeId = layoutAfterGapDrop.rows[0][0];
+  await page.locator(`[data-rack-id="${mergeId}"] .rack-drag-handle`)
+    .dragTo(page.locator(`[data-rack-id="${gapSourceId}"]`));
+  await page.waitForFunction(([first, second]) => JSON.parse(
+    localStorage.getItem("chem-music-studio-rack-layout")).rows
+    .some(row => row.includes(first) && row.includes(second)), [mergeId, gapSourceId]);
+  let layoutAfterRowDrop = await readRackLayout();
+  const gapRow = layoutAfterRowDrop.rows.find(row => row.includes(gapSourceId));
+  assert.ok(gapRow.includes(mergeId));
+  assert.deepEqual(await rackState(), beforeMove);
   await page.waitForFunction(() => {
     const board = document.querySelector(".patchbay-board");
     const port = board.querySelector('[data-port="vco.out"]').getBoundingClientRect();
@@ -356,20 +426,28 @@ try {
       Math.abs(point.y - (port.top + port.height / 2 - bounds.top)) < 1;
   });
   await page.getByRole("button", { name: "New", exact: true }).click();
-  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), movedOrder);
+  const placementBeforeReload = await page.locator(`[data-rack-id="${gapSourceId}"]`)
+    .evaluate(node => [node.dataset.rackGridRow, getComputedStyle(node).gridColumnStart]);
   await page.reload();
   await page.getByRole("heading", { name: "Patchbay" }).waitFor();
-  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), movedOrder);
-  await page.getByRole("button", { name: "Move Atomic layer module" }).focus();
-  await page.keyboard.press("ArrowRight");
-  const layoutAfterKeyboard = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
-  assert.equal(layoutAfterKeyboard.indexOf("atoms"), layoutAfterDrag.indexOf("atoms") + 1);
-  await page.getByRole("button", { name: "Move 8-channel mixer module" }).focus();
-  await page.keyboard.press("ArrowLeft");
-  const layoutAfterMixer = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
-  assert.equal(layoutAfterMixer.indexOf("mixer"), layoutAfterKeyboard.indexOf("mixer") - 1);
+  await page.waitForFunction(() => Array.isArray(
+    JSON.parse(localStorage.getItem("chem-music-studio-rack-layout"))?.rows));
+  assert.deepEqual(await page.locator(`[data-rack-id="${gapSourceId}"]`)
+    .evaluate(node => [node.dataset.rackGridRow, getComputedStyle(node).gridColumnStart]), placementBeforeReload);
+  const gapIndexBeforeKeyboard = gapRow.indexOf(gapSourceId);
+  const keyboardDirection = gapIndexBeforeKeyboard < gapRow.length - 1 ? "ArrowRight" : "ArrowLeft";
+  const keyboardOffset = keyboardDirection === "ArrowRight" ? 1 : -1;
+  await page.locator(`[data-rack-id="${gapSourceId}"] .rack-drag-handle`).focus();
+  await page.keyboard.press(keyboardDirection);
+  layoutAfterRowDrop = await readRackLayout();
+  assert.equal(layoutAfterRowDrop.rows.find(row => row.includes(gapSourceId)).indexOf(gapSourceId),
+    gapIndexBeforeKeyboard + keyboardOffset);
+  await page.locator('[data-rack-id="drums"] .rack-drag-handle').focus();
+  await page.keyboard.press("ArrowDown");
+  const layoutAfterKeyboard = await readRackLayout();
+  assert.deepEqual(layoutAfterKeyboard.rows.at(-1), ["drums"]);
   await page.getByRole("button", { name: "Reset layout" }).click();
-  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => getComputedStyle(node).order), "0");
+  assert.equal(await page.locator('[data-rack-id="atoms"]').evaluate(node => node.dataset.rackGridRow), "1");
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -1252,11 +1330,17 @@ try {
       assert.equal(await panel.locator(":scope > .rack-module-header").count(), 1, `${mode}: ${id} header`);
       assert.equal(await panel.locator(".rack-info-tooltip").count(), 1, `${mode}: ${id} description`);
     }
-    const vco = page.locator('[data-rack-id="vco"]');
-    const previousOrder = Number(await vco.evaluate(node => getComputedStyle(node).order));
-    await page.getByRole("button", { name: "Move VCO module" }).focus();
+    const keyboardMove = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("chem-music-studio-rack-layout"));
+      const visible = new Set([...document.querySelectorAll("[data-rack-id]")].map(node => node.dataset.rackId));
+      const row = saved.rows.map(items => items.filter(id => visible.has(id))).find(items => items.length > 1);
+      return row.slice(0, 2);
+    });
+    const beforeKeyboardMove = await readRackLayout();
+    await page.locator(`[data-rack-id="${keyboardMove[0]}"] .rack-drag-handle`).focus();
     await page.keyboard.press("ArrowRight");
-    assert.notEqual(Number(await vco.evaluate(node => getComputedStyle(node).order)), previousOrder);
+    const afterKeyboardMove = await readRackLayout();
+    assert.notDeepEqual(afterKeyboardMove.rows, beforeKeyboardMove.rows);
     await page.getByRole("button", { name: "Reset layout" }).click();
   }
   await page.getByRole("button", { name: "Mother-32-inspired preset" }).click();
@@ -1332,6 +1416,15 @@ try {
   const originalViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   for (const width of [850, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: originalViewport.height });
+    await page.waitForFunction(() => {
+      const rack = document.querySelector(".patch-rack-controls");
+      const style = getComputedStyle(rack);
+      const gap = parseFloat(style.columnGap) || 0;
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const minimumWidth = parseFloat(style.getPropertyValue("--rack-column-min-width"));
+      const expected = Math.max(1, Math.floor((rack.clientWidth - padding + gap) / (minimumWidth + gap)));
+      return style.gridTemplateColumns.trim().split(/\s+/).length === expected;
+    });
     const overflowingHeaders = await page.evaluate(() =>
       [...document.querySelectorAll("[data-rack-id]")].filter(module => {
         const header = module.querySelector(":scope > .rack-module-header");

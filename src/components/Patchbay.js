@@ -12,6 +12,8 @@ const defaultLayout = ["atoms", "peaks", "background", "vcf-envelope", "adsr", "
   "noise", "lfo", "lfo2", "lfo3", "vcf", "vcf2", "vcf3", "vca", "vca2", "vca3", "vcamixer",
   "eq", "distortion", "chorus", "phaser", "delay", "reverb", "gate", "output", "tempo", "acid",
   "molecule", "mixer", "seq", "drums"];
+const fullWidthModules = new Set(["mixer", "seq", "drums"]);
+const doubleWidthModules = new Set(["acid", "vcamixer"]);
 const moduleCategories = {
   "vcf-envelope": "FILTER MODULATION", adsr: "AMPLIFIER ENVELOPE",
   vco: "OSCILLATOR", vco2: "OSCILLATOR", sub: "OSCILLATOR", noise: "SOUND SOURCE",
@@ -62,15 +64,101 @@ const moduleDescriptions = {
 function loadLayout() {
   try {
     const stored = window.localStorage.getItem(layoutKey);
-    if (stored === null) return { order: defaultLayout, error: "" };
+    if (stored === null) return { rows: [defaultLayout], error: "", needsGrouping: true };
     const saved = JSON.parse(stored);
-    if (!Array.isArray(saved) || saved.some(id => typeof id !== "string") ||
-        new Set(saved).size !== saved.length) throw new Error("Invalid saved rack layout.");
-    const known = saved.filter(id => defaultLayout.includes(id));
-    return { order: [...known, ...defaultLayout.filter(id => !known.includes(id))], error: "" };
+    const savedRows = Array.isArray(saved) ? [saved] : saved?.rows;
+    if (!Array.isArray(savedRows) || savedRows.some(row => !Array.isArray(row)) ||
+        savedRows.flat().some(id => typeof id !== "string") ||
+        new Set(savedRows.flat()).size !== savedRows.flat().length) {
+      throw new Error("Invalid saved rack layout.");
+    }
+    const rows = savedRows.map(row => row.filter(id => defaultLayout.includes(id))).filter(row => row.length);
+    const known = new Set(rows.flat());
+    const missing = defaultLayout.filter(id => !known.has(id));
+    if (Array.isArray(saved)) return { rows: [[...rows.flat(), ...missing]], error: "", needsGrouping: true };
+    if (missing.length) rows.push(missing);
+    return { rows: rows.length ? rows : [[]], error: "", needsGrouping: false };
   } catch (exception) {
-    return { order: defaultLayout, error: `Could not load rack layout: ${exception.message}` };
+    return { rows: [defaultLayout], error: `Could not load rack layout: ${exception.message}`,
+      needsGrouping: true };
   }
+}
+
+function moduleSpan(id, columns) {
+  if (fullWidthModules.has(id)) return columns;
+  return doubleWidthModules.has(id) ? Math.min(2, columns) : 1;
+}
+
+function rackColumnCount(rack) {
+  const style = getComputedStyle(rack);
+  const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const gap = parseFloat(style.columnGap) || 0;
+  const minimumWidth = parseFloat(style.getPropertyValue("--rack-column-min-width")) || 190;
+  return Math.max(1, Math.floor((rack.clientWidth - padding + gap) / (minimumWidth + gap)));
+}
+
+function splitLayoutRows(order, columns) {
+  const rows = [];
+  let row = [];
+  let used = 0;
+  for (const id of order) {
+    if (fullWidthModules.has(id)) {
+      if (row.length) rows.push(row);
+      rows.push([id]);
+      row = [];
+      used = 0;
+      continue;
+    }
+    const span = moduleSpan(id, columns);
+    if (used + span > columns) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+    row.push(id);
+    used += span;
+    if (used === columns) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+function placeLayoutRows(rows, visibleIds, columns) {
+  const placements = new Map();
+  let gridRow = 1;
+  rows.forEach((row, layoutRow) => {
+    let column = 1;
+    for (const id of row.filter(item => visibleIds.has(item))) {
+      const span = moduleSpan(id, columns);
+      if (fullWidthModules.has(id)) {
+        if (column > 1) gridRow++;
+        placements.set(id, { layoutRow, gridRow, column: 1, span });
+        gridRow++;
+        column = 1;
+        continue;
+      }
+      if (column + span - 1 > columns) {
+        gridRow++;
+        column = 1;
+      }
+      placements.set(id, { layoutRow, gridRow, column, span });
+      column += span;
+      if (column > columns) {
+        gridRow++;
+        column = 1;
+      }
+    }
+    if (column > 1) gridRow++;
+  });
+  return placements;
+}
+
+function sameIds(left, right) {
+  return left.size === right.size && [...left].every(id => right.has(id));
 }
 
 function cablePath(start, end) {
@@ -92,10 +180,14 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [layout, setLayout] = useState(loadLayout);
+  const [rackColumns, setRackColumns] = useState(0);
+  const [visibleModules, setVisibleModules] = useState(() => new Set(defaultLayout));
   const [moving, setMoving] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
   const [zoom, setZoom] = useState(100);
   const cables = audio.patchbay.cables;
+  const columns = rackColumns || 4;
+  const placements = placeLayoutRows(layout.rows, visibleModules, columns);
   const selectedPreset = uniquePresets.find(preset => cableKey(preset.cables) === cableKey(cables))?.id || "custom";
 
   function measurePorts() {
@@ -111,42 +203,111 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
     setPositions(next);
   }
 
+  function measureRack() {
+    measurePorts();
+    const rack = board.current?.querySelector(".patch-rack-controls");
+    if (!rack) return;
+    const count = rackColumnCount(rack);
+    setRackColumns(previous => previous === count ? previous : count);
+    const visible = new Set([...rack.querySelectorAll("[data-rack-id]")].map(element => element.dataset.rackId));
+    setVisibleModules(previous => sameIds(previous, visible) ? previous : visible);
+  }
+
   useLayoutEffect(() => {
     // ResizeObserver ponovno mjeri priključke nakon promjene kabela, rasporeda ili CSS zooma.
-    measurePorts();
-    const observer = new ResizeObserver(measurePorts);
+    measureRack();
+    const rack = board.current?.querySelector(".patch-rack-controls");
+    const observer = new ResizeObserver(measureRack);
     if (board.current) {
       observer.observe(board.current);
+      if (rack) observer.observe(rack);
       board.current.querySelectorAll(".patch-module, .layer-card").forEach(element => observer.observe(element));
     }
-    window.addEventListener("resize", measurePorts);
+    window.addEventListener("resize", measureRack);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", measurePorts);
+      window.removeEventListener("resize", measureRack);
     };
-  }, [cables, layout.order, zoom, modular]);
+  }, [audio.mode, cables, layout.rows, zoom, modular]);
 
-  function saveLayout(order) {
+  useEffect(() => {
+    if (!layout.needsGrouping || !rackColumns) return;
+    saveLayout(splitLayoutRows(layout.rows.flat(), rackColumns));
+  }, [layout.needsGrouping, rackColumns]);
+
+  function saveLayout(rows) {
     try {
-      window.localStorage.setItem(layoutKey, JSON.stringify(order));
-      setLayout({ order, error: "" });
+      window.localStorage.setItem(layoutKey, JSON.stringify({ rows }));
+      setLayout({ rows, error: "", needsGrouping: false });
     } catch (exception) {
-      setLayout({ order, error: `Could not save rack layout: ${exception.message}` });
+      setLayout({ rows, error: `Could not save rack layout: ${exception.message}`,
+        needsGrouping: false });
     }
   }
 
-  function moveModule(id, target, after = false) {
-    if (id === target || !layout.order.includes(id) || !layout.order.includes(target)) return;
-    const next = layout.order.filter(item => item !== id);
-    next.splice(next.indexOf(target) + (after ? 1 : 0), 0, id);
+  function currentColumnCount() {
+    const rack = board.current?.querySelector(".patch-rack-controls");
+    return rack ? rackColumnCount(rack) : columns;
+  }
+
+  function rowFits(row) {
+    const availableColumns = currentColumnCount();
+    let used = 0;
+    for (const id of row.filter(item => visibleModules.has(item))) {
+      used += moduleSpan(id, availableColumns);
+      if (used > availableColumns) return false;
+    }
+    return true;
+  }
+
+  function insertNewRow(rows, id, beforeId) {
+    if (!beforeId) {
+      rows.push([id]);
+      return;
+    }
+    const rowIndex = rows.findIndex(row => row.includes(beforeId));
+    if (rowIndex < 0) {
+      rows.push([id]);
+      return;
+    }
+    const row = rows[rowIndex];
+    const itemIndex = row.indexOf(beforeId);
+    if (itemIndex === 0) {
+      rows.splice(rowIndex, 0, [id]);
+      return;
+    }
+    rows.splice(rowIndex, 1, row.slice(0, itemIndex), [id], row.slice(itemIndex));
+  }
+
+  function moveModule(id, destination) {
+    if (!layout.rows.some(row => row.includes(id))) return;
+    const next = layout.rows.map(row => row.filter(item => item !== id)).filter(row => row.length);
+    if (destination.kind === "new-row") {
+      insertNewRow(next, id, destination.beforeId);
+    } else {
+      const rowIndex = next.findIndex(row => row.includes(destination.id));
+      if (rowIndex < 0 || destination.id === id) return;
+      const row = next[rowIndex];
+      const index = row.indexOf(destination.id) + (destination.after ? 1 : 0);
+      const candidate = [...row];
+      candidate.splice(index, 0, id);
+      if (rowFits(candidate)) next[rowIndex] = candidate;
+      else next.splice(rowIndex + 1, 0, [id]);
+    }
     saveLayout(next);
-    setMessage(`Moved ${id} ${after ? "after" : "before"} ${target}.`);
+    const rowNumber = next.findIndex(row => row.includes(id)) + 1;
+    setMessage(`Moved ${id} to row ${rowNumber}.`);
   }
 
   function moduleProps(id) {
-    return { "data-rack-id": id, style: { order: layout.order.indexOf(id) },
-      "data-rack-drop": dropTarget?.id === id || undefined,
-      "data-rack-drop-side": dropTarget?.id === id ? (dropTarget.after ? "after" : "before") : undefined,
+    const position = placements.get(id);
+    return { "data-rack-id": id, "data-rack-row": position?.layoutRow,
+      "data-rack-grid-row": position?.gridRow,
+      style: { gridRow: position?.gridRow, gridColumn: position
+        ? `${position.column} / span ${position.span}` : undefined },
+      "data-rack-drop": dropTarget?.kind === "module" && dropTarget.id === id || undefined,
+      "data-rack-drop-side": dropTarget?.kind === "module" && dropTarget.id === id
+        ? (dropTarget.after ? "after" : "before") : undefined,
       "data-rack-moving": moving === id || undefined };
   }
 
@@ -159,7 +320,7 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         <div className="rack-info-tooltip" id={`rack-info-${id}`} role="tooltip">{moduleDescriptions[id]}</div>
       </div>
       <button type="button" className="rack-drag-handle"
-      aria-label={`Move ${label} module`} title="Drag to move; use arrow keys to reorder"
+      aria-label={`Move ${label} module`} title="Drag to arrange; use arrow keys to reorder and move rows"
       onPointerDown={event => {
         if (event.button !== 0) return;
         moduleDrag.current = { id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
@@ -180,8 +341,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       onPointerUp={event => {
         const drag = moduleDrag.current;
         if (!drag || drag.pointerId !== event.pointerId) return;
-        const position = drag.active && dropPositionAtPoint(event.clientX, event.clientY, id);
-        if (position) moveModule(id, position.id, position.after);
+        const destination = drag.active && dropPositionAtPoint(event.clientX, event.clientY, id);
+        if (destination) moveModule(id, destination);
         moduleDrag.current = null;
         setMoving(null);
         setDropTarget(null);
@@ -189,14 +350,30 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       onPointerCancel={() => { moduleDrag.current = null; setMoving(null); setDropTarget(null); }}
       onLostPointerCapture={() => { moduleDrag.current = null; setMoving(null); setDropTarget(null); }}
       onKeyDown={event => {
-        const direction = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 :
-          ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : 0;
-        if (!direction) return;
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
         event.preventDefault();
-        const visible = new Set([...board.current.querySelectorAll("[data-rack-id]")].map(node => node.dataset.rackId));
-        const displayed = layout.order.filter(item => visible.has(item));
-        const target = displayed[displayed.indexOf(id) + direction];
-        if (target) moveModule(id, target, direction > 0);
+        const rowIndex = layout.rows.findIndex(row => row.includes(id));
+        if (rowIndex < 0) return;
+        const row = layout.rows[rowIndex].filter(item => visibleModules.has(item));
+        const itemIndex = row.indexOf(id);
+        if (itemIndex < 0) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          const target = row[itemIndex + (event.key === "ArrowRight" ? 1 : -1)];
+          if (target) moveModule(id, { kind: "module", id: target, after: event.key === "ArrowRight" });
+          return;
+        }
+        const displayedRows = layout.rows.map((items, index) => ({
+          index, items: items.filter(item => visibleModules.has(item)),
+        })).filter(group => group.items.length);
+        const displayedRowIndex = displayedRows.findIndex(group => group.index === rowIndex);
+        const next = displayedRows[displayedRowIndex + (event.key === "ArrowDown" ? 1 : -1)];
+        if (!next && event.key === "ArrowUp") return;
+        if (!next) {
+          moveModule(id, { kind: "new-row" });
+          return;
+        }
+        const targetIndex = Math.min(itemIndex, next.items.length - 1);
+        moveModule(id, { kind: "module", id: next.items[targetIndex], after: itemIndex >= next.items.length });
       }}><span aria-hidden="true">⋮⋮</span> Move</button>
     </div>;
   }
@@ -207,33 +384,69 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
   }
 
   function dropPositionAtPoint(x, y, movingId) {
-    let target = moduleAtPoint(x, y);
-    if (target?.dataset.rackId === movingId) target = null;
-    if (!target) {
-      let nearestDistance = 24 ** 2;
-      for (const candidate of board.current?.querySelectorAll("[data-rack-id]") || []) {
-        if (candidate.dataset.rackId === movingId) continue;
-        const rect = candidate.getBoundingClientRect();
-        const dx = Math.max(rect.left - x, 0, x - rect.right);
-        const dy = Math.max(rect.top - y, 0, y - rect.bottom);
-        const distance = dx ** 2 + dy ** 2;
-        if (distance < nearestDistance) {
-          target = candidate;
-          nearestDistance = distance;
+    const hit = moduleAtPoint(x, y);
+    if (hit?.dataset.rackId === movingId) return null;
+    const candidates = [...(board.current?.querySelectorAll("[data-rack-id]") || [])]
+      .filter(candidate => candidate.dataset.rackId !== movingId);
+    const rows = new Map();
+    for (const candidate of candidates) {
+      const visualRow = Number(candidate.dataset.rackGridRow);
+      const bounds = candidate.getBoundingClientRect();
+      const row = rows.get(visualRow) || {
+        top: bounds.top, bottom: bounds.bottom, left: bounds.left, first: candidate,
+      };
+      row.top = Math.min(row.top, bounds.top);
+      row.bottom = Math.max(row.bottom, bounds.bottom);
+      if (bounds.left < row.left) {
+        row.left = bounds.left;
+        row.first = candidate;
+      }
+      rows.set(visualRow, row);
+    }
+    const displayedRows = [...rows.values()].sort((left, right) => left.top - right.top);
+    const boardBounds = board.current.getBoundingClientRect();
+    const scale = boardBounds.width / board.current.offsetWidth;
+    const makeNewRow = (before, top) => ({ kind: "new-row", beforeId: before?.dataset.rackId,
+      top: (top - boardBounds.top) / scale });
+    if (displayedRows.length) {
+      if (y < displayedRows[0].top) return makeNewRow(displayedRows[0].first, displayedRows[0].top - 14);
+      for (let index = 0; index < displayedRows.length - 1; index++) {
+        if (y > displayedRows[index].bottom && y < displayedRows[index + 1].top) {
+          const top = (displayedRows[index].bottom + displayedRows[index + 1].top) / 2;
+          return makeNewRow(displayedRows[index + 1].first, top);
         }
       }
+      if (y > displayedRows.at(-1).bottom) return makeNewRow(null, displayedRows.at(-1).bottom + 14);
     }
-    if (!target) return null;
+    if (hit) return moduleDropTarget(hit, x);
+    let target = null;
+    let nearestDistance = 24 ** 2;
+    for (const candidate of candidates) {
+      const rect = candidate.getBoundingClientRect();
+      const dx = Math.max(rect.left - x, 0, x - rect.right);
+      const dy = Math.max(rect.top - y, 0, y - rect.bottom);
+      const distance = dx ** 2 + dy ** 2;
+      if (distance < nearestDistance) {
+        target = candidate;
+        nearestDistance = distance;
+      }
+    }
+    return target ? moduleDropTarget(target, x) : null;
+  }
+
+  function moduleDropTarget(target, x) {
     const targetId = target.dataset.rackId;
     const rect = target.getBoundingClientRect();
     const midpoint = rect.left + rect.width / 2;
     const after = x > midpoint ||
-      (x === midpoint && layout.order.indexOf(movingId) < layout.order.indexOf(targetId));
-    return { id: targetId, after };
+      (x === midpoint && layout.rows.flat().indexOf(moduleDrag.current?.id) <
+        layout.rows.flat().indexOf(targetId));
+    return { kind: "module", id: targetId, after };
   }
 
   function updateDropTarget(x, y) {
-    setDropTarget(dropPositionAtPoint(x, y, moduleDrag.current?.id));
+    const next = dropPositionAtPoint(x, y, moduleDrag.current?.id);
+    setDropTarget(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
   }
 
   useEffect(() => {
@@ -393,16 +606,17 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
         <button aria-label="Zoom out modules" disabled={zoom <= 70} onClick={() => setZoom(value => value - 10)}>−</button>
         <span aria-live="polite">{zoom}%</span>
         <button aria-label="Zoom in modules" disabled={zoom >= 130} onClick={() => setZoom(value => value + 10)}>+</button>
-        <button onClick={() => { saveLayout(defaultLayout); setMessage("Rack layout reset."); }}>Reset layout</button>
+        <button onClick={() => { saveLayout(splitLayoutRows(defaultLayout, columns)); setMessage("Rack layout reset."); }}>Reset layout</button>
         {modular && <>
         <button onClick={savePattern}>Save cable pattern</button>
         <button onClick={loadPattern}>Load cable pattern</button>
         </>}
       </div>
     </div>
-    <p className="hint">Drag a module by its Move handle to rearrange the rack.{modular && " Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only."}</p>
+    <p className="hint">Drag a module by its Move handle to place it in a row; drop in a row gap or below the rack to create a row. Full rows wrap automatically.{modular && " Drag an output to a compatible input, or click the output then the input. Click a cable to remove it. Patterns change cables only."}</p>
     <div className="patchbay-scroll">
-      <div className="patchbay-board" ref={board} style={{ zoom: `${zoom}%` }} onPointerMove={movePointer}
+      <div className="patchbay-board" ref={board} style={{ zoom: `${zoom}%`,
+        paddingBottom: dropTarget?.kind === "new-row" ? 36 : undefined }} onPointerMove={movePointer}
         onPointerDownCapture={disconnectCableAtPointer} onScrollCapture={measurePorts}>
         {modular && [false, true].map(overlay => <svg className={`patch-cables${overlay ? " patch-cables-overlay" : ""}`}
           aria-hidden={!overlay} key={String(overlay)}>
@@ -430,6 +644,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
             renderJack={modular ? renderJack : null} moduleProps={moduleProps} renderHandle={renderHandle} />
           {renderControls(modular ? renderJack : null, moduleProps, renderHandle)}
         </div>
+        {dropTarget?.kind === "new-row" && <div className="rack-row-drop-indicator"
+          style={{ top: dropTarget.top }} aria-hidden="true">New row</div>}
       </div>
     </div>
     {error && <p className="field-error" role="alert">{error}</p>}
