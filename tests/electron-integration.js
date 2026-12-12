@@ -337,6 +337,7 @@ try {
   await page.getByRole("button", { name: "Move Atomic layer module" })
     .dragTo(page.locator('[data-rack-id="vcf-envelope"]'));
   const layoutAfterDrag = await page.evaluate(() => JSON.parse(localStorage.getItem("chem-music-studio-rack-layout")));
+  assert.deepEqual([...layoutAfterDrag].sort(), [...rackIds].sort());
   assert.notEqual(layoutAfterDrag.indexOf("atoms"), 0);
   assert.ok(Math.abs(layoutAfterDrag.indexOf("atoms") - layoutAfterDrag.indexOf("vcf-envelope")) === 1);
   assert.deepEqual(await rackState(), beforeMove);

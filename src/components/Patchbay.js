@@ -143,7 +143,9 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
 
   function moduleProps(id) {
     return { "data-rack-id": id, style: { order: layout.order.indexOf(id) },
-      "data-rack-drop": dropTarget === id || undefined, "data-rack-moving": moving === id || undefined };
+      "data-rack-drop": dropTarget?.id === id || undefined,
+      "data-rack-drop-side": dropTarget?.id === id ? (dropTarget.after ? "after" : "before") : undefined,
+      "data-rack-moving": moving === id || undefined };
   }
 
   function renderHandle(id, label, category = moduleCategories[id], title = label) {
@@ -176,11 +178,8 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
       onPointerUp={event => {
         const drag = moduleDrag.current;
         if (!drag || drag.pointerId !== event.pointerId) return;
-        const target = moduleAtPoint(event.clientX, event.clientY);
-        if (drag.active && target) {
-          const rect = target.getBoundingClientRect();
-          moveModule(id, target.dataset.rackId, event.clientX > rect.left + rect.width / 2);
-        }
+        const position = drag.active && dropPositionAtPoint(event.clientX, event.clientY, id);
+        if (position) moveModule(id, position.id, position.after);
         moduleDrag.current = null;
         setMoving(null);
         setDropTarget(null);
@@ -205,8 +204,34 @@ export default function Patchbay({ audio, onAudio, spectrum, counts, renderContr
     return target && board.current?.contains(target) ? target : null;
   }
 
+  function dropPositionAtPoint(x, y, movingId) {
+    let target = moduleAtPoint(x, y);
+    if (target?.dataset.rackId === movingId) target = null;
+    if (!target) {
+      let nearestDistance = 24 ** 2;
+      for (const candidate of board.current?.querySelectorAll("[data-rack-id]") || []) {
+        if (candidate.dataset.rackId === movingId) continue;
+        const rect = candidate.getBoundingClientRect();
+        const dx = Math.max(rect.left - x, 0, x - rect.right);
+        const dy = Math.max(rect.top - y, 0, y - rect.bottom);
+        const distance = dx ** 2 + dy ** 2;
+        if (distance < nearestDistance) {
+          target = candidate;
+          nearestDistance = distance;
+        }
+      }
+    }
+    if (!target) return null;
+    const targetId = target.dataset.rackId;
+    const rect = target.getBoundingClientRect();
+    const midpoint = rect.left + rect.width / 2;
+    const after = x > midpoint ||
+      (x === midpoint && layout.order.indexOf(movingId) < layout.order.indexOf(targetId));
+    return { id: targetId, after };
+  }
+
   function updateDropTarget(x, y) {
-    setDropTarget(moduleAtPoint(x, y)?.dataset.rackId || null);
+    setDropTarget(dropPositionAtPoint(x, y, moduleDrag.current?.id));
   }
 
   useEffect(() => {

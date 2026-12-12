@@ -10,7 +10,7 @@ import { CvControls } from "./components/CvControls.js";
 import AudioControls from "./components/AudioControls.js";
 import Settings from "./components/Settings.js";
 import Library from "./components/Library.js";
-import { parseFormula, formatFormula } from "./chemistry/formulas.js";
+import { parseMoleculeFormulas, formatFormula } from "./chemistry/formulas.js";
 import { validateProject } from "./chemistry/projects.js";
 import { AudioEngine, initialAudioSettings } from "./audio/audioEngine.js";
 import { defaultPatchCables } from "./audio/patchbay.js";
@@ -55,8 +55,16 @@ export default function App() {
   const spectrumToken = useRef(0);
   const shortcuts = useRef({});
   const parsed = useMemo(() => {
-    try { return { counts: formula.trim() ? parseFormula(formula) : {}, error: "" }; }
-    catch (exception) { return { counts: {}, error: exception.message }; }
+    try {
+      const molecules = formula.trim() ? parseMoleculeFormulas(formula) : [];
+      const counts = molecules.reduce((combined, molecule) => {
+        for (const [symbol, count] of Object.entries(molecule)) {
+          combined[symbol] = (combined[symbol] || 0) + count;
+        }
+        return combined;
+      }, {});
+      return { molecules, counts, error: "" };
+    } catch (exception) { return { molecules: [], counts: {}, error: exception.message }; }
   }, [formula]);
 
   shortcuts.current = {
@@ -174,7 +182,7 @@ export default function App() {
       if (updateFormula) {
         const nextFormula = result.library.formula || result.formula;
         if (nextFormula) {
-          parseFormula(nextFormula);
+          parseMoleculeFormulas(nextFormula);
           setFormula(nextFormula);
         }
         setMoleculeName(result.library.name || "");
@@ -204,9 +212,19 @@ export default function App() {
 
   function changeCount(symbol, delta) {
     if (parsed.error) { fail(new Error(parsed.error)); return; }
-    const counts = { ...parsed.counts, [symbol]: (parsed.counts[symbol] || 0) + delta };
-    if (counts[symbol] <= 0) delete counts[symbol];
-    changeFormula(formatFormula(counts));
+    const molecules = parsed.molecules.map(counts => ({ ...counts }));
+    if (delta > 0) {
+      if (!molecules.length) molecules.push({});
+      molecules[0][symbol] = (molecules[0][symbol] || 0) + delta;
+    } else {
+      const index = molecules.findLastIndex(counts => counts[symbol] > 0);
+      if (index >= 0) {
+        molecules[index][symbol] += delta;
+        if (molecules[index][symbol] <= 0) delete molecules[index][symbol];
+        if (!Object.keys(molecules[index]).length) molecules.splice(index, 1);
+      }
+    }
+    changeFormula(molecules.map(formatFormula).filter(Boolean).join(", "));
     setError("");
   }
 
@@ -229,7 +247,7 @@ export default function App() {
         engine.current.setBassEnabled(true);
       } else {
         await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
-          { drumsEnabled: drumsPlaying, onDrumStep: setCurrentDrumStep });
+          { drumsEnabled: drumsPlaying, onDrumStep: setCurrentDrumStep, molecules: parsed.molecules });
       }
       if (token !== playToken.current) { engine.current.stop(); return; }
       if (audio.mode === "modular" || audio.mode === "sequencer") setBassPlaying(true);
@@ -246,7 +264,7 @@ export default function App() {
     setBusy(true);
     try {
       report("Preparing WAV...");
-      const bytes = await engine.current.exportWav(parsed.counts, spectrum, audio);
+      const bytes = await engine.current.exportWav(parsed.counts, spectrum, audio, parsed.molecules);
       if (await api.exportWav(bytes)) report("WAV exported.");
       else report("Export canceled.");
     } catch (exception) { fail(exception); }
@@ -338,7 +356,7 @@ export default function App() {
     try {
       if (engine.current.graph?.modular) engine.current.setDrumsEnabled(true);
       else await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
-        { musicEnabled: false, drumsEnabled: true, onDrumStep: setCurrentDrumStep });
+        { musicEnabled: false, drumsEnabled: true, onDrumStep: setCurrentDrumStep, molecules: parsed.molecules });
       if (token !== playToken.current) { engine.current.stop(); return; }
       setDrumsPlaying(true);
       report("Drums playing.");
@@ -364,7 +382,8 @@ export default function App() {
     try {
       if (engine.current.graph?.modular) engine.current.setBassEnabled(true);
       else await engine.current.play(parsed.counts, spectrum, audio, setCurrentNote,
-        { musicEnabled: false, bassEnabled: true, drumsEnabled: false, onDrumStep: setCurrentDrumStep });
+        { musicEnabled: false, bassEnabled: true, drumsEnabled: false, onDrumStep: setCurrentDrumStep,
+          molecules: parsed.molecules });
       if (token !== playToken.current) { engine.current.stop(); return; }
       setBassPlaying(true);
       report("Bass playing.");

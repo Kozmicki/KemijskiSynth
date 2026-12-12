@@ -84,7 +84,7 @@ function musicalPitch(frequency) {
     note: `${names[note % 12]}${Math.floor(note / 12) - 1}` };
 }
 
-export function melodySequence(counts, spectrum, settings) {
+export function melodySequence(counts, spectrum, settings, molecules = [counts]) {
   const peaks = spectrum?.peaks || [];
   const solo = Object.values(settings.layers).some(layer => layer.enabled && layer.solo);
   const audible = name => settings.layers[name].enabled && (!solo || settings.layers[name].solo);
@@ -94,7 +94,8 @@ export function melodySequence(counts, spectrum, settings) {
         kind: "peak", wavenumber: peak.wavenumber, strength: peak.strength })) };
   }
   if (audible("atoms")) {
-    return { layer: "atoms", notes: atomVoices(counts).map(voice => ({
+    atomVoices(counts);
+    return { layer: "atoms", notes: molecules.flatMap(molecule => atomVoices(molecule)).map(voice => ({
       ...musicalPitch(voice.frequency), kind: "atom", symbol: voice.symbol, strength: voice.strength,
     })) };
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { atomicFrequency, elements, elementsBySymbol } from "../src/chemistry/elements.js";
-import { atomVoices, parseFormula } from "../src/chemistry/formulas.js";
+import { atomVoices, parseFormula, parseMoleculeFormulas } from "../src/chemistry/formulas.js";
 import { irFrequency } from "../src/audio/irSounds.js";
 import { initialAudioSettings } from "../src/audio/audioEngine.js";
 import { randomizeKnobs } from "../src/audio/randomizeKnobs.js";
@@ -47,6 +47,12 @@ test("formula podržava indekse i ugniježđene zagrade", () => {
   assert.deepEqual(parseFormula("K4(ON(SO3)2)2"), { K: 4, O: 14, N: 2, S: 4 });
 });
 
+test("formule odvojene zarezom ostaju zasebne molekule i dijele zbirno ograničenje atoma", () => {
+  assert.deepEqual(parseMoleculeFormulas(" H2O, CO2 "), [{ H: 2, O: 1 }, { C: 1, O: 2 }]);
+  assert.throws(() => parseMoleculeFormulas("H2O,"), /both sides/);
+  assert.throws(() => parseMoleculeFormulas("H100000, H"), /100000/);
+});
+
 test("nevaljane i prevelike formule se odbijaju", () => {
   for (const formula of ["", "H0", "Xx2", "Ca(OH", "H2O)", "()", "H2 O", "C100001"]) {
     assert.throws(() => parseFormula(formula), formula);
@@ -87,6 +93,8 @@ test("projekt čuva postavke i odbija neispravne podatke", () => {
   savedMaster.audio.master = 0.75;
   assert.equal(validateProject(savedMaster).audio.master, 0.75);
   assert.throws(() => validateProject({ ...project, formula: "Ca(OH" }));
+  assert.equal(validateProject({ ...project, formula: "H2O, CO2" }).formula, "H2O, CO2");
+  assert.throws(() => validateProject({ ...project, formula: "H2O, " }));
   assert.throws(() => validateProject({ ...project, spectrumId: "nist:../aceton.jdx" }));
   assert.throws(() => validateProject({ ...project, audio: { ...project.audio, master: 4 } }));
   const { mode, acid, ...oldAudio } = project.audio;
@@ -395,6 +403,9 @@ test("melodija svira pojedine atome ili izmjerene vrhove i izvoz traje jedan kru
   assert.deepEqual(atoms.notes.map(note => note.symbol), ["H", "H", "O"]);
   assert.ok(atoms.notes.every(note => note.frequency >= 130 && note.frequency <= 525));
   assert.equal(melodyDuration(atoms, 120), 0.75);
+  const combined = melodySequence({ H: 2, O: 3, C: 1 }, null, settings,
+    [{ H: 2, O: 1 }, { C: 1, O: 2 }]);
+  assert.deepEqual(combined.notes.map(note => note.symbol), ["H", "H", "O", "C", "O", "O"]);
   const peaks = melodySequence({ H: 2, O: 1 }, { peaks: [
     { wavenumber: 2000, strength: 0.5 }, { wavenumber: 1000, strength: 0.8 },
   ] }, settings);

@@ -1,6 +1,6 @@
 import { initialAudioSettings } from "../audio/audioEngine.js";
 import { validatePatchCables } from "../audio/patchbay.js";
-import { parseFormula } from "./formulas.js";
+import { parseMoleculeFormulas } from "./formulas.js";
 
 const ranges = {
   "master": [0, 1], "attack": [0.01, 3], "decay": [0.01, 3], "sustain": [0, 1],
@@ -88,7 +88,7 @@ export function validateProject(project) {
       !(project.spectrumId === null || typeof project.spectrumId === "string")) {
     throw new Error("File is not a valid Chem Music Studio live version 1 project.");
   }
-  if (project.formula.trim()) parseFormula(project.formula);
+  if (project.formula.trim()) parseMoleculeFormulas(project.formula);
   if (project.spectrumId !== null &&
       !/^(?:nist:[^/\\:]+\.jdx|custom:[a-f0-9]{64})$/i.test(project.spectrumId)) {
     throw new Error("Invalid spectrum identifier in project.");

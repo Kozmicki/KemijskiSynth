@@ -1380,7 +1380,7 @@ export class AudioEngine {
     const modular = settings.mode === "modular";
     const plan = modular && !hasMoleculeSource(settings)
       ? { atoms: [], peaks: [], background: [] } : voicePlan(counts, spectrum);
-    const sequence = settings.mode === "melody" ? melodySequence(counts, spectrum, settings) :
+    const sequence = settings.mode === "melody" ? melodySequence(counts, spectrum, settings, options.molecules) :
       settings.mode === "sequencer" || modular ? sequencerSequence(settings.sequencer) : null;
     if (modular && options.musicEnabled !== false) {
       const patchError = modularPatchError(settings);
@@ -1475,11 +1475,11 @@ export class AudioEngine {
     }, 500);
   }
 
-  async exportWav(counts, spectrum, settings) {
+  async exportWav(counts, spectrum, settings, molecules = [counts]) {
     const modular = settings.mode === "modular";
     const plan = modular && !hasMoleculeSource(settings)
       ? { atoms: [], peaks: [], background: [] } : voicePlan(counts, spectrum);
-    const sequence = settings.mode === "melody" ? melodySequence(counts, spectrum, settings) :
+    const sequence = settings.mode === "melody" ? melodySequence(counts, spectrum, settings, molecules) :
       settings.mode === "sequencer" || modular ? sequencerSequence(settings.sequencer) : null;
     const drumsActive = modular && activeDrums(settings);
     const bassActive = sequence?.notes.some(note => note.enabled !== false);

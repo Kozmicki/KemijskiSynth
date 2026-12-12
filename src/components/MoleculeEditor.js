@@ -8,11 +8,11 @@ export default function MoleculeEditor({ formula, moleculeName, counts, formulaE
       placeholder="e.g. Water" />
     <label htmlFor="formula">Molecular formula</label>
     <div className="formula-row">
-      <input id="formula" value={formula} onChange={event => onFormula(event.target.value)} placeholder="e.g. C3H6O or Ca(OH)2" spellCheck="false" />
+      <input id="formula" value={formula} onChange={event => onFormula(event.target.value)} placeholder="e.g. H2O, CO2 or Ca(OH)2" spellCheck="false" />
       <button onClick={onOpenElements}>+ Add element</button>
     </div>
     {formulaError ? <p className="field-error" role="alert">{formulaError}</p> :
-      <p className="hint">Subscripts and nested parentheses are supported. Each atom is a separate voice.</p>}
+      <p className="hint">Use commas to combine molecules. Subscripts and nested parentheses are supported; each atom is a separate voice.</p>}
     <div className="atom-list">
       {Object.entries(counts).map(([symbol, count]) => <div className="atom-chip" key={symbol}>
         <span className="atom-symbol">{symbol}</span><strong>{count}</strong>

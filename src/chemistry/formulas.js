@@ -52,6 +52,22 @@ export function parseFormula(input) {
   return counts;
 }
 
+export function parseMoleculeFormulas(input) {
+  const text = input.trim();
+  if (!text) throw new Error("Enter a chemical formula.");
+  const formulas = text.split(",").map(formula => formula.trim());
+  if (formulas.some(formula => !formula)) {
+    throw new Error("Enter a molecular formula on both sides of each comma.");
+  }
+  const molecules = formulas.map(parseFormula);
+  const total = molecules.reduce((sum, counts) =>
+    sum + Object.values(counts).reduce((moleculeTotal, count) => moleculeTotal + count, 0), 0);
+  if (total > MAX_FORMULA_ATOMS) {
+    throw new Error(`Formula can contain at most ${MAX_FORMULA_ATOMS} atoms.`);
+  }
+  return molecules;
+}
+
 export function formatFormula(counts) {
   return Object.entries(counts).filter(([, count]) => count > 0)
     .map(([symbol, count]) => symbol + (count === 1 ? "" : count)).join("");
